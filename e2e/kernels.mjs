@@ -1,9 +1,11 @@
+import {guardSolverInput,assertOwnedSolverInput} from './solver-input-guard.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { equalFractions } from '../site/kernels/model.mjs';
 const base=process.env.BASE || 'http://127.0.0.1:8799/';
 const browser=await chromium.launch({headless:true,...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{})});
 const page=await browser.newPage();
+await guardSolverInput(page);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -18,6 +20,7 @@ async function run(status='consistent') {
   await page.waitForFunction(()=>!document.querySelector('#run-kernels').disabled,null,{timeout:60000});
   assert.equal(await page.locator('#kernel-error').textContent(),'');
   assert.equal(await page.locator('#lab-verdict').getAttribute('data-status'),status);
+  await assertOwnedSolverInput(page);
   return JSON.parse(await page.locator('#run-receipt').textContent());
 }
 try {

@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ## [Unreleased]
 
 ### Fixed
+- Compile quantifiers with fresh lexical binders so constants cannot be captured.
+- Match current proof receipts by artifact digest; reject duplicate/oversized attachment sets on all UI paths.
+- Make repository restore atomic against concurrent writes and restore paper extraction with the installed saved policy.
+- Preserve full legacy evidence at history boundaries in one historical terminal slot; bind checked history to its enclosing review and reject imported drafts that omit base evidence.
+- Reject workspace downloads beyond restore structure/UTF-8 limits; reuse unchanged validated saved papers to avoid large-attachment duplication.
+- Use safe heap-owned SMT inputs in the original app and both kernel labs.
+
 
 - Keep SMT input alive through asynchronous Z3 calls in both SDK workers; cover delayed completion, failure cleanup and repeated Unicode SAT/UNSAT calls.
 

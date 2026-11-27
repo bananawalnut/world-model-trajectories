@@ -5,6 +5,37 @@ review implementation and its paper-kernel integration. The SDK is
 `@wmt/paper-sdk@0.1.0-experimental.6`. It is an experimental source/package
 checkpoint, not an npm publication or a journal acceptance/release gate.
 
+## Roundtable repairs after the provenance checkpoint
+
+The approved [repair plan](REPAIR_PLAN.md) addresses all seven review findings.
+The Rust compiler now generates capture-free SMT binders; both committed Wasm
+copies were rebuilt. Current proof checks match exact artifact digests and reject
+duplicate current IDs. Repository restore uses a generation check; structured
+extraction workspaces restore through their installed policy. Historical checked
+receipts must match their original enclosing review and targets.
+
+A single optional historical `restoredEvidence` slot permits legacy full-history
+and large-receipt workspaces to reopen without live authority. New computation
+preflights the archive before execution; imports cannot omit base history.
+The unchanged-workspace persistence optimization avoids duplicating large
+attachments, while every re-reviewed kernel still requires fresh replay.
+Workspace downloads share import structural and exact byte limits. All browser
+solver entry points now use the safe heap-owned string adapter.
+
+Local verification: native Rust against Z3 4.16 **30 passed, one intentionally
+ignored external LLM probe**; SDK/API **81 passed**; model/artifact **17 passed**;
+TypeScript and actionlint passed. All nine browser suites (the original eight plus quantified capture) and an
+independently packed/installed SDK smoke passed locally. Astra's final read-only
+implementation roundtable passed after the atomic witness-attachment regression.
+Remote CI results for the pushed commit are recorded in the draft PR.
+
+The new Wasm SHA-256 is
+`7a22d54ffa23ee1b8d887f9dd1ba82eca511665fd8c429f2fbd9d5d724902116`,
+built with Rust 1.96.0, wasm-pack 0.14.0 and the lockfile's wasm-bindgen 0.2.121.
+Z3 and OCaml binaries remain unchanged. Older incorrectly admitted contradictory
+heads may now fail fresh restore, as required by the consistency contract.
+The next section describes the preceding provenance-only checkpoint.
+
 ## November 26 provenance fixes
 
 Successive paper kernels now preserve earlier artifacts and receipts in optional,
@@ -159,8 +190,9 @@ existing public examples. No private source is required to install or test.
 
 ## Compatibility and limits
 
-The Rust/Wasm compiler, Z3 and executable-kernel binaries are unchanged. Existing
-strict submissions and bucket records remain readable. Candidate/definition
+The Rust/Wasm compiler has been rebuilt for capture-free SMT translation; Z3 and
+executable-kernel binaries are unchanged. Existing strict submissions and bucket
+records remain structurally readable and their heads undergo fresh consistency checks. Candidate/definition
 review and browser draft artifacts are separate from formalization review.
 New conflict metadata and extension receipts are additive. A restored historical
 receipt does not authorize a fresh fork. Self-attributed review is not an

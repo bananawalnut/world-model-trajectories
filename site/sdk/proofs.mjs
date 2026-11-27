@@ -31,11 +31,36 @@ export async function validateProof(proof) {
   }
   return proof;
 }
+// Display IDs identify rows; only the complete artifact digest identifies evidence.
+export function validateCurrentProofShape(proofs) {
+  requireThat(Array.isArray(proofs)&&proofs.length<=16&&canonical(proofs).length<=18000000,'Proof artifacts exceed the submission budget.','resource_limit');
+  requireThat(new Set(proofs.map(p=>p?.id)).size===proofs.length,'Duplicate current proof IDs.','binding_mismatch');
+  return proofs;
+}
+export async function validateCurrentProofs(proofs) {
+  validateCurrentProofShape(proofs);
+  for(const proof of proofs)await validateProof(proof);
+  return proofs;
+}
+export function proofMatchesReview(proof,submission) {
+  const b=proof.binding,r=submission.review;
+  return !!(b&&r&&b.documentHash===submission.document.sha256&&b.proposalDigest===submission.proposal?.digest&&b.irDigest===r.irDigest&&b.claimIds.every(id=>r.ir.claims.some(c=>c.id===id)));
+}
+export async function currentProofReceipt(submission,proof) {
+  if(!proofMatchesReview(proof,submission))return null;
+  const artifactDigest=await digest('proof',proof);
+  for(const receipt of submission.proofReceipts??[]){
+    if(receipt.proofId!==proof.id||receipt.proofDigest!==artifactDigest||canonical(receipt.binding)!==canonical(proof.binding))continue;
+    const {id,...payload}=receipt;
+    if(receipt.format==='wmt.proof-receipt/1'&&id==='proof_receipt_'+await digest('proof-receipt',payload))return receipt;
+  }
+  return null;
+}
 export async function checkProof(proof,submission,client,{verifiers=new Map(),limits={},signal}={}) {
   await validateProof(proof);
   const proofDigest=await digest('proof',proof),binding=proof.binding,review=submission.review;
   let result={status:'not_checked',reason:'Artifact attached; no checker ran.'},checker=null;
-  const matches=binding && review && binding.documentHash===submission.document.sha256 && binding.proposalDigest===submission.proposal?.digest && binding.irDigest===review.irDigest && binding.claimIds.every(id=>review.ir.claims.some(c=>c.id===id));
+  const matches=proofMatchesReview(proof,submission);
   if(!matches)result={status:'not_checked',reason:'Proof is unbound or its exact source/formalization/claim binding does not match.'};
   else if(['smt-entailment','smt-explanation-witness'].includes(proof.kind)) {
     const automatic=proof.kind==='smt-explanation-witness';
@@ -57,6 +82,7 @@ export async function checkProof(proof,submission,client,{verifiers=new Map(),li
   }
   const payload={format:'wmt.proof-receipt/1',proofId:proof.id,proofDigest,binding:clone(binding),checker,result,
     boundary:'Result covers only the named checker, exact inputs and bound claims. It does not establish PDF extraction fidelity, empirical truth, whole-paper correctness or publication acceptance.',checkedAt:checker?isoNow():null};
+  requireThat(new TextEncoder().encode(canonical(payload)).byteLength<=18000000,'New proof receipt exceeds the 18 MB UTF-8 budget.','resource_limit');
   return {...payload,id:'proof_receipt_'+await digest('proof-receipt',payload)};
 }
 

@@ -15,7 +15,7 @@ test('Castalia projections validate against exact pinned publication schemas wit
   const projection=toCastaliaClaimSet(paper,{id:'PCS-0001',revision:'rev-claim-set-sdk-demo',publicationRevision:'rev-publication-sdk-demo',claimIdMap});
   assert(publication(projection),JSON.stringify(publication.errors));assert.equal(projection.extractionStatus,'reviewed_partial');
   const historical=await archiveEvidence({...paper,proofs:[{format:'wmt.computational-proof/1',id:'author-note',kind:'custom',binding:null,evidence:{note:'Prior attachment'},assets:[]}]});
-  const withHistory=toCastaliaClaimSet({...paper,evidenceHistory:historical},{id:'PCS-0001',revision:'rev-claim-set-sdk-demo',publicationRevision:'rev-publication-sdk-demo',claimIdMap});
+  const withHistory=toCastaliaClaimSet({...paper,evidenceHistory:historical,restoredEvidence:historical[0]},{id:'PCS-0001',revision:'rev-claim-set-sdk-demo',publicationRevision:'rev-publication-sdk-demo',claimIdMap});
   assert(publication(withHistory),JSON.stringify(publication.errors));assert.deepEqual(withHistory.claims,projection.claims);
   assert(projection.claims.every(c=>!('leanDeclaration'in c) && c.formalizationStatus!=='checked'));
   const repo=new BucketRepository(client),b=await repo.create({id:'castalia',name:'Model',owner:'person:test'});
@@ -33,6 +33,7 @@ test('OpenAPI schemas describe real requests and reject ungoverned publication/c
   const history=compile('EvidenceHistory');assert(history([]));
   const unbound={...paper,proofs:[{format:'wmt.computational-proof/1',id:'author-note',kind:'custom',binding:null,evidence:{note:'Unverified attachment'},assets:[]}]};
   const archived=await archiveEvidence(unbound);assert(history(archived),JSON.stringify(history.errors));
+  const terminal=compile('RestoredEvidence');assert(terminal(archived[0]),JSON.stringify(terminal.errors));assert(!terminal({...archived[0],nestedHistory:archived}));
   assert(!history([...archived,{...archived[0],history:archived}]));assert(!history(Array(33).fill(archived[0])));
   const source=await read('./castalia/source.json');
   for(const [name,hash] of Object.entries(source.filesSha256))assert.equal(await sha256(await readFile(new URL('./castalia/'+name,import.meta.url))),hash);

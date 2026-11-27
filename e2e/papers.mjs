@@ -133,5 +133,51 @@ try {
     await page.locator('#bucket-coherence').screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-coherence-mobile.png',style:'.nav { visibility:hidden !important; }'});
     await page.screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-workbench-mobile.png',fullPage:true});
   }
+  await page.goto(base+'papers.html');await page.waitForFunction(()=>document.querySelector('#paper-ready')?.classList.contains('rdy'));
+  await click('load-paper-demo');await click('extract-structured');await click('formalize-paper');
+  const structuredCount=await page.locator('[data-review-source]:enabled').count();assert(structuredCount>0);
+  for(const checkbox of await page.locator('[data-review-source]:enabled').all())await checkbox.check();
+  await click('confirm-paper-review');
+  const [structuredDownload]=await Promise.all([page.waitForEvent('download'),page.click('#download-workspace')]);
+  const structuredPath=await structuredDownload.path(),structured=JSON.parse(await readFile(structuredPath,'utf8'));
+  assert.equal(structured.submission.extraction.policy,'wmt.proof-candidates/1');assert(structured.submission.review);
+  await page.reload();await page.waitForFunction(()=>document.querySelector('#paper-ready')?.classList.contains('rdy'));
+  await page.setInputFiles('#workspace-file',structuredPath);await idle();
+  assert.equal(await page.locator('.formal-render').count(),structuredCount);assert(await page.locator('#submit-to-bucket').isDisabled());
+  const [restoredDownload]=await Promise.all([page.waitForEvent('download'),page.click('#download-workspace')]);
+  const restoredStructured=JSON.parse(await readFile(await restoredDownload.path(),'utf8'));
+  assert.deepEqual(restoredStructured.submission.extraction.claims,structured.submission.extraction.claims);
+  assert.deepEqual(restoredStructured.submission.proposal.mappings,structured.submission.proposal.mappings);
+  assert.deepEqual(restoredStructured.submission,structured.submission,'Unchanged restore re-exports the original validated persisted representation');
+  const [liveSidecarDownload]=await Promise.all([page.waitForEvent('download'),page.click('#download-paper-sidecar')]);
+  const liveSidecar=JSON.parse(await readFile(await liveSidecarDownload.path(),'utf8'));
+  assert.equal(liveSidecar.submission.review,null);assert.deepEqual(liveSidecar.submission.proofReceipts,[]);
+  const oldTitle=await page.locator('#paper-title').inputValue(),badPolicy=structuredClone(structured);
+  badPolicy.submission.extraction.policy='uninstalled:extractor';
+  await page.setInputFiles('#workspace-file',{name:'unknown-policy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(badPolicy))});
+  await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation').disabled===true);
+  assert.match(await page.locator('#paper-error').textContent(),/not installed/);
+  assert.equal(await page.locator('#paper-title').inputValue(),oldTitle);
+  assert.equal(await page.locator('.formal-render').count(),structuredCount);
+  console.log('PASS structured extraction workspace restores exact source IDs/mappings with cleared authority; unknown policy preserves current workspace');
+  for(const checkbox of await page.locator('[data-review-source]:enabled').all())await checkbox.check();
+  await click('confirm-paper-review');
+  for(let i=0;i<16;i++)await click('build-entailment');
+  assert.equal(await page.locator('.evidence-card').count(),16);
+  await page.click('#build-entailment');await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation').disabled===true);
+  assert.match(await page.locator('#paper-error').textContent(),/Proof artifacts exceed/);
+  assert.equal(await page.locator('.evidence-card').count(),16);
+  console.log('PASS seventeenth generated proof is rejected without making the workspace unrestorable');
+  // More than 32 empty buckets used to download successfully but could never
+  // reopen. Exercise the real download button, not only the shared validator.
+  await page.getByText('Create a named bucket',{exact:true}).click();
+  for(let i=0;i<33;i++){await page.fill('#new-bucket-name','Export boundary '+i);await click('create-bucket');}
+  let unexpectedDownloads=0;const countDownload=()=>unexpectedDownloads++;page.on('download',countDownload);
+  await page.click('#download-workspace');await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation').disabled===true);
+  assert.match(await page.locator('#paper-error').textContent(),/snapshot\/receipt limits/);
+  assert.equal(await page.locator('#bucket-select option').count(),34);assert.equal(unexpectedDownloads,0);
+  page.off('download',countDownload);
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  console.log('PASS oversized workspace structure is rejected before creating a download, without losing buckets');
   console.log('PASS no browser errors or unexpected external calls; desktop and mobile layout');
 } finally {await browser.close();}

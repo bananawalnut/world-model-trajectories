@@ -5,6 +5,15 @@ import {limitsFor,stopped} from './analysis.mjs';
 import {normalizeExtensionsRequest} from './default-extensions.mjs';
 import {collectiveConflicts} from './reasoning.mjs';
 const identity=b=>({id:b.id,version:b.version,digest:b.digest});
+// Shared by restore and restorable-workspace downloads. Digest and solver
+// checks remain asynchronous below; this shape check never grants authority.
+export function validateWorkspaceShape(workspace) {
+  requireThat(isObject(workspace) && workspace.format==='wmt.bucket-workspace/1','Expected wmt.bucket-workspace/1.');
+  requireThat(Array.isArray(workspace.versions) && workspace.versions.length<=256 && Array.isArray(workspace.heads) && workspace.heads.length<=32 && Array.isArray(workspace.receipts) && workspace.receipts.length<=256,'Workspace exceeds snapshot/receipt limits.','resource_limit');
+  requireThat(workspace.extensionReceipts===undefined || Array.isArray(workspace.extensionReceipts) && workspace.extensionReceipts.length<=256,'Too many extension receipts.','resource_limit');
+  requireThat(workspace.versions.every(isObject) && workspace.heads.every(isObject) && workspace.receipts.every(isObject) && (workspace.extensionReceipts??[]).every(isObject),'Workspace records must be objects.');
+  return workspace;
+}
 async function snapshot(value) {const {digest:previous,...payload}=value;return validateBucket({...payload,digest:await digest('bucket',payload)});}
 export async function validateBucket(bucket) {
   closed(bucket,['format','id','name','scope','owner','rfcRef','version','parent','ir','provenance','createdAt','digest'],'bucket');
@@ -73,33 +82,39 @@ export function compareBuckets(a,b) {
 // CAS occurs after the awaited solver call, so racing appends cannot overwrite.
 export class BucketRepository {
   #heads=new Map();#versions=new Map();#receipts=new Map();#operations=new Map();#archived=[];#extensionReceipts=new Map();#archivedExtensions=[];
+  #generation=0;
   constructor(client){this.client=client;}
   list(){return [...this.#heads.values()].map(clone);}
   get(id,version){const value=version?this.#versions.get(`${id}@${version}`):this.#heads.get(id);requireThat(value,'Bucket not found.','not_found');return clone(value);}
   receipt(id){const value=this.#receipts.get(id);requireThat(value,'Receipt not found.','not_found');return clone(value);}
   export(){return {format:'wmt.bucket-workspace/1',heads:this.list().map(identity),versions:[...this.#versions.values()].map(clone),receipts:[...this.#archived,...this.#receipts.values()].map(clone),extensionReceipts:[...this.#archivedExtensions,...this.#extensionReceipts.values()].map(clone)};}
   async restore(workspace,{signal}={}) {
-    requireThat(this.#heads.size===0 && workspace?.format==='wmt.bucket-workspace/1','Restore into an empty repository using wmt.bucket-workspace/1.');
-    requireThat(Array.isArray(workspace.versions) && workspace.versions.length<=256 && Array.isArray(workspace.heads) && workspace.heads.length<=32 && Array.isArray(workspace.receipts) && workspace.receipts.length<=256,'Workspace exceeds snapshot/receipt limits.');
+    requireThat(this.#heads.size===0,'Restore into an empty repository using wmt.bucket-workspace/1.');
+    const generation=this.#generation;
+    workspace=clone(validateWorkspaceShape(workspace));
     const versions=new Map(),heads=new Map();
     for(const bucket of workspace.versions){await validateBucket(bucket);const key=`${bucket.id}@${bucket.version}`;requireThat(!versions.has(key),'Duplicate bucket version.');versions.set(key,clone(bucket));}
     for(const ref of workspace.heads) {
       const bucket=versions.get(`${ref.id}@${ref.version}`);requireThat(bucket && bucket.digest===ref.digest && !heads.has(ref.id),'Invalid workspace head.');
       requireThat([...versions.values()].filter(v=>v.id===ref.id).every(v=>v.version<=ref.version),'Workspace head would roll back an existing immutable version.');
       const result=await (this.client.consistency??this.client.analyze).call(this.client,bucket.ir,{signal});
-      requireThat(result.complete && result.status==='consistent' && result.inputDigest===await digest('ir',bucket.ir),'Restored bucket did not pass a fresh consistency check.');heads.set(ref.id,bucket);
+      requireThat(result.complete && result.status==='consistent' && result.stopReason==='completed' && result.inputDigest===await digest('ir',bucket.ir),'Restored bucket did not pass a fresh consistency check.');heads.set(ref.id,bucket);
     }
     requireThat([...versions.values()].every(v=>heads.has(v.id)),'Every restored bucket needs an explicit head.');
     for(const bucket of versions.values())if(bucket.parent?.id===bucket.id)requireThat(bucket.parent.version<bucket.version && versions.get(`${bucket.parent.id}@${bucket.parent.version}`)?.digest===bucket.parent.digest,'Invalid bucket version parent.');
     for(const receipt of workspace.receipts){const {id,...payload}=receipt;requireThat(id==='receipt_'+await digest('bucket-receipt',payload),'Archived receipt digest mismatch.');}
-    requireThat(workspace.extensionReceipts===undefined || Array.isArray(workspace.extensionReceipts) && workspace.extensionReceipts.length<=256,'Too many extension receipts.');
     for(const receipt of workspace.extensionReceipts??[]){const {id,...payload}=receipt;requireThat(id==='bucket_extensions_'+await digest('bucket-extensions',payload),'Archived extension receipt digest mismatch.');}
+    // Empty restores still participate in the same asynchronous transaction.
+    await Promise.resolve();
+    requireThat(!signal?.aborted,'Restore cancelled before commit.','cancelled');
+    requireThat(this.#generation===generation && this.#heads.size===0,'Repository changed during restore; no state was replaced.','revision_conflict');
     this.#heads=heads;this.#versions=versions;this.#archived=clone(workspace.receipts);this.#archivedExtensions=clone(workspace.extensionReceipts??[]);
+    this.#generation++;
     // Historical receipts are retained for inspection, never eligible for a new
     // fork. A fresh submission must re-run the solver first.
     return this.list();
   }
-  #commit(bucket){this.#heads.set(bucket.id,clone(bucket));this.#versions.set(`${bucket.id}@${bucket.version}`,clone(bucket));}
+  #commit(bucket){this.#heads.set(bucket.id,clone(bucket));this.#versions.set(`${bucket.id}@${bucket.version}`,clone(bucket));this.#generation++;}
   async create(options) {
     requireThat(!this.#heads.has(options.id),'Bucket ID already exists.','revision_conflict');
     const bucket=await createBucket({...options,client:this.client});

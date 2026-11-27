@@ -8,8 +8,9 @@ import {mountCandidateReview,restoreCandidateFeedback} from './candidate-review.
 import {renderMathText} from './math-text.mjs';
 import {createWorkerClient,BucketRepository,createSubmission,formalizeSubmission,reviewSubmission,restoreSubmission,
   controlledParser,DEMO_VOCABULARY,EMPTY_IR,mergeIR,formalizerPrompt,makeEntailmentProof,validateProof,verifySubmissionProofs,
-  compareBuckets,exportSidecar,requireThat,clone,KERNEL_PROOF_KIND} from '../sdk/index.mjs';
+  compareBuckets,exportSidecar,requireThat,clone,KERNEL_PROOF_KIND,currentProofReceipt,validateCurrentProofs,attachCheckedProof,canonical} from '../sdk/index.mjs';
 import {mountCoherenceView,mountTrajectoryView} from './coherence-view.mjs';
+import {WORKSPACE_MAX_BYTES,serializeWorkspace,parseWorkspace,installedExtractionOptions,rememberRestoredSubmission} from './workspace.mjs';
 
 const $=id=>document.getElementById(id),escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const client=createWorkerClient(()=>new Worker(new URL('./worker.js',import.meta.url)));
@@ -94,12 +95,15 @@ function renderProofControls() {
   if(claims.length)$('proof-target').value=claims.at(-1).id;
   $('proof-premises').innerHTML=claims.map((c,i)=>`<option value="${c.id}" ${i<claims.length-1?'selected':''}>${escape(c.source)}</option>`).join('');
 }
-function renderProofs() {
+let proofRenderVersion=0;
+async function renderProofs() {
+  const epoch=++proofRenderVersion,target=paper;
   renderKernels();
-  mountReasoningPanel($('paper-reasoning'),{client,submission:paper,state:reasoningState,repository,onWorkspace:(workspace,id)=>{renderBuckets(id);},onAttach:(artifact,receipt)=>{if(!paper.proofs.some(p=>p.id===artifact.id)){paper.proofs.push(artifact);paper.proofReceipts.push(receipt);renderProofs();updateControls();}}});
-  const proofs=paper?.proofs??[],results=new Map(paper?.proofReceipts.map(r=>[r.proofId,r])??[]);
+  mountReasoningPanel($('paper-reasoning'),{client,submission:paper,state:reasoningState,repository,onWorkspace:(workspace,id)=>{renderBuckets(id);},onAttach:async(artifact,receipt)=>{if(!paper.proofs.some(p=>p.id===artifact.id)){const target=paper,fingerprint=canonical(paper),next=await attachCheckedProof(paper,artifact,receipt);requireThat(target===paper&&fingerprint===canonical(paper),'Paper changed before attachment.');paper=next;renderProofs();updateControls();}}});
+  const proofs=paper?.proofs??[],results=new Map(await Promise.all(proofs.map(async p=>[p.id,await currentProofReceipt(target,p)])));
+  if(epoch!==proofRenderVersion||target!==paper)return;
   $('paper-proofs').innerHTML=proofs.map(p=>{const r=results.get(p.id);return `<div class="evidence-card ${r?.result.status==='checked'?'checked':''}" data-proof-id="${escape(p.id)}"><b>${escape(p.id)}</b> · ${escape(p.kind)}<p class="small"><b>${escape(r?.result.status??'attached, not checked')}</b> · ${escape(r?.result.reason??'No checker has run for this artifact.')}</p>${r?.checker?`<code>${escape(r.checker.id)} · ${escape(r.checker.revision??'no completed revision')}</code>`:''}</div>`;}).join('')||'<p class="muted">No computational evidence attached.</p>';
-  const history=paper?.evidenceHistory??[];
+  const history=[...(paper?.evidenceHistory??[]),...(paper?.restoredEvidence?[paper.restoredEvidence]:[])];
   if(history.length)$('paper-proofs').insertAdjacentHTML('beforeend',`<section data-evidence-history><h3>Earlier computational evidence</h3><p class="small">Historical records under their original bindings. These results have not been rechecked for this admission; they do not authorize a new append.</p>${history.map(entry=>`<details><summary>${entry.proofs.length} artifact(s) · original review ${escape(entry.review?.irDigest.slice(0,12)??'not recorded')}</summary>${entry.proofs.map(p=>`<p>${escape(p.id)} · ${escape(p.kind)}</p>`).join('')}${entry.proofReceipts.map(r=>`<p class="small"><b>${r.result.status==='checked'?'Checked on an earlier revision':'Historical result: '+escape(r.result.status)}</b> · ${escape(r.proofId)} · ${escape(r.result.reason)}</p>`).join('')}${entry.proofReceipts.length?'':'<p class="small">Artifacts retained without a check receipt.</p>'}<details><summary>Original formulas, code, inputs and receipts</summary><pre>${escape(JSON.stringify(entry,null,2))}</pre></details></details>`).join('')}</section>`);
 }
 async function setPaper(next,signal) {
@@ -177,12 +181,12 @@ $('build-paper-prompt').onclick=()=>{
 $('build-entailment').onclick=()=>task('Binding computational evidence to the exact PDF and reviewed formulas…',async()=>{
   const targetClaimId=$('proof-target').value,premiseClaimIds=[...$('proof-premises').selectedOptions].map(o=>o.value).filter(id=>id!==targetClaimId);
   const proof=await makeEntailmentProof(paper,{id:'proof:'+crypto.randomUUID(),targetClaimId,premiseClaimIds});
-  paper.proofs.push(proof);paper.proofReceipts=[];renderProofs();
+  const proofs=[...paper.proofs,proof];await validateCurrentProofs(proofs);paper.proofs=proofs;paper.proofReceipts=[];renderProofs();
 });
 $('proof-file').onchange=()=>task('Attaching proof artifacts without running submitted code…',async()=>{
   requireThat(paper,'Load a paper first.');const file=$('proof-file').files[0];requireThat(file && file.size<=18000000,'Choose a proof sidecar JSON below 18 MB.');
   const value=JSON.parse(await file.text()),proofs=Array.isArray(value)?value:value.submission?.proofs??value.proofs??[value];
-  requireThat(proofs.length<=16,'Limit proof artifacts to 16.');for(const p of proofs)await validateProof(p);
+  await validateCurrentProofs(proofs);
   requireThat(new Set(proofs.map(p=>p.id)).size===proofs.length,'Duplicate proof IDs.');paper.proofs=proofs;paper.proofReceipts=[];renderProofs();
 });
 $('check-paper-proofs').onclick=()=>task('Running installed checkers on the exact bound inputs…',async signal=>{paper=await verifySubmissionProofs(paper,client,{signal,...(paper.proofs.some(p=>p.kind===KERNEL_PROOF_KIND)?{verifiers:await paperKernelVerifiers()}:{})});renderProofs();});
@@ -190,19 +194,35 @@ $('submit-to-bucket').onclick=()=>task('Checking the full combined claim set and
   const bucket=activeBucket();requireThat(bucket && paper?.review,'Choose a bucket and confirm the paper mappings first.');clearResult();
   if(paper.proofs.some(p=>p.kind===KERNEL_PROOF_KIND)){
     paper=await verifySubmissionProofs(paper,client,{signal,verifiers:await paperKernelVerifiers()});
-    requireThat(!signal.aborted&&paper.proofs.filter(p=>p.kind===KERNEL_PROOF_KIND).every(p=>paper.proofReceipts.some(r=>r.proofId===p.id&&r.result.status==='checked')),'Kernel results did not reproduce; run and review them again.');renderProofs();
+    requireThat(!signal.aborted&&(await Promise.all(paper.proofs.filter(p=>p.kind===KERNEL_PROOF_KIND).map(p=>currentProofReceipt(paper,p)))).every(r=>r?.result.status==='checked'),'Kernel results did not reproduce; run and review them again.');renderProofs();
   }
   const result=await repository.submit(bucket.id,{expectedVersion:bucket.version,expectedDigest:bucket.digest,actorId:$('actor-id').value,
     submission:paper,idempotencyKey:crypto.randomUUID(),signal});receipt=result.receipt;renderBuckets(bucket.id);renderReceipt();
 });
 $('download-paper-sidecar').onclick=()=>{if(paper)download(exportSidecar(paper,{bucketReceipts:repository.export().receipts,buckets:repository.export().versions,extensionReceipts:repository.export().extensionReceipts}),'wmt-paper-sidecar.json');};
-$('download-workspace').onclick=()=>download({format:'wmt.paper-workspace/1',bucketWorkspace:repository.export(),submission:paper},'wmt-paper-workspace.json');
+$('download-workspace').onclick=()=>task('Preparing a restorable workspace download…',async()=>{
+  const serialized=serializeWorkspace({format:'wmt.paper-workspace/1',bucketWorkspace:repository.export(),submission:paper});
+  const url=URL.createObjectURL(new Blob([serialized],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='wmt-paper-workspace.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 $('workspace-file').onchange=()=>task('Restoring and rechecking bucket heads and PDF sources…',async signal=>{
-  const file=$('workspace-file').files[0];requireThat(file && file.size<=34000000,'Choose a workspace JSON below 34 MB.');
-  const workspace=JSON.parse(await file.text());requireThat(workspace.format==='wmt.paper-workspace/1','Expected a paper workspace.');
+  const file=$('workspace-file').files[0];requireThat(file && file.size<=WORKSPACE_MAX_BYTES,'Choose a workspace JSON at most 34 MB.');
+  const workspace=parseWorkspace(await file.text());
+  const options=workspace.submission?installedExtractionOptions(workspace.submission):{};
   const next=new BucketRepository(client);await next.restore(workspace.bucketWorkspace,{signal});
-  const fresh=workspace.submission?await restoreSubmission(workspace.submission,client,{signal}):null;
-  repository=next;renderBuckets();if(fresh)await setPaper(fresh,signal);else {paper=null;rendered=[];renderPaper();}clearResult();
+  const fresh=workspace.submission?await restoreSubmission(workspace.submission,client,{signal,...options}):null;
+  // Prepare source feedback and rendered formulas before replacing any current
+  // workspace state. Failed imports leave both paper and buckets untouched.
+  let nextReview=null,nextNotice='',nextRendered=[];
+  if(fresh){
+    const initial=await buildCandidateReview(fresh.document,fresh.extraction),feedback=await restoreCandidateFeedback(initial,fresh.document,fresh.extraction);
+    nextReview=feedback.review;nextNotice=feedback.notice;
+    if(fresh.proposal){const meta=await client.request('render',{ir:fresh.proposal.ir},{signal});requireThat(Array.isArray(meta.claims),meta.message??'Could not render the typed formalization.');nextRendered=meta.claims;}
+  }
+  requireThat(!signal.aborted,'Workspace restore cancelled before commit.','cancelled');
+  if(fresh)rememberRestoredSubmission(fresh,workspace.submission);
+  repository=next;paper=fresh;candidateReview=nextReview;candidateNotice=nextNotice;rendered=nextRendered;
+  if(fresh){$('paper-title').value=fresh.title;$('paper-authors').value=fresh.authors.join(', ');}
+  renderBuckets();renderPaper();clearResult();
 });
 $('paper-vocabulary').oninput=()=>{if(paper){paper.proposal=null;paper.review=null;paper.proofReceipts=[];rendered=[];clearResult();renderPaper();}};
 $('cancel-paper-operation').onclick=()=>controller?.abort();

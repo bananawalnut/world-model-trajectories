@@ -381,7 +381,8 @@ replayed for a new kernel observation; Z3 checks the complete bucket conjunction
 Replaying every historical computation would require a separate host policy.
 
 Restore preserves history and archives saved live receipts under their original
-review before clearing live review/check status. It never executes historical
+review (using a single optional restoredEvidence overflow snapshot if necessary)
+before clearing live review/check status. It never executes historical
 code. Both paper sidecars and workspaces carry history with the submission.
 Older exports that already lost evidence cannot reconstruct it without an
 earlier artifact. Castalia's closed publication projection is unchanged.
@@ -1032,3 +1033,63 @@ retains a pointer across threads. Custom hosts using this runtime should also
 supply `em`; the one-argument form remains compatible with other adapters and
 delegates input-lifetime management to their `eval_smtlib2_string` implementation.
 No solver binary, timeout, logic, or admission policy changes are required.
+
+### Roundtable repair guarantees
+
+The core now alpha-renames bound variables when compiling SMT. A variable named
+`x` cannot capture a separately declared constant, function or predicate named
+`x`. Source IR, review digests and English labels retain the original names.
+The corrected core is rebuilt in both browser and packaged SDK Wasm artifacts.
+Old bucket snapshots remain structurally readable, but restore freshly checks
+their heads: an invalid bucket previously admitted through variable capture now
+fails that check instead of regaining authority.
+
+Current proof IDs must be unique within a submission. `validateCurrentProofs`
+validates the complete attachment set; `currentProofReceipt` matches the exact
+artifact digest, receipt digest, original binding and current review. The
+workbench uses that matching after fresh kernel replay. Checked witness attachment
+uses `attachCheckedProof`, which stages history folding, full-set validation and
+exact receipt matching before replacing any state. Display-ID reuse across
+different historical revisions remains allowed.
+
+A checked historical result must match the enclosing document, proposal, review
+IR and bound target claims. Entailment/witness results also bind their target
+formula. Invalid checked attribution is rejected; unbound and nonchecked
+attachments remain inspectable without implying a checked result.
+
+Ordinary `evidenceHistory` stays bounded at 32 entries / 18 MB UTF-8. Restore
+first tries to archive saved current evidence there, then retains one optional
+`restoredEvidence` snapshot if it does not fit. This terminal snapshot preserves
+the prior current-evidence capacity, including legacy large checker receipts;
+hosts must enforce their full-envelope import limit. It is historical only.
+Repeated restores preserve it without growing a recursive archive. Before new
+kernel execution, preparation, verification or admission can replace that
+snapshot, it must fit into ordinary history (or deduplicate exactly); otherwise
+the operation stops with `resource_limit` before execution or bucket mutation.
+New checker receipt payloads and receipt arrays are capped prospectively at
+18 MB UTF-8; legacy receipts remain readable. Imported observation drafts must
+retain exactly the history reconstructed from their base.
+
+Browser workspace import and download share a 34 MB exact UTF-8 limit and the
+repository's structural limits (32 heads, 256 versions, 256 bucket receipts,
+256 extension receipts). Downloads that cannot reopen are rejected visibly.
+An unchanged restored paper may reuse its original validated saved representation
+when exporting a workspace, avoiding duplicated large attachments. The current
+bucket repository is always exported. Any paper edit, re-review or recheck
+invalidates reuse. This saved representation may contain the original review
+and receipts; they are cleared again on every restore. The live paper and its
+generic sidecar have no current review/check authority until renewed locally.
+This optimization is specific to browser workspace persistence, not generic
+paper-sidecar interchange.
+
+Workspace restore resolves the saved extraction policy against installed default
+or structured extractors, verifies regenerated extraction identity, stages all
+source/formula state, and swaps the visible workspace only on success.
+Unavailable policies fail explicitly and never load imported code.
+Repository restore also checks a mutation generation immediately before committing
+its validated snapshot, so concurrent creates/restores cannot erase successful
+writes. Cancellation and failed checks leave the previous repository intact.
+
+All shipped browser solver consumers—including the original app and mass/entity
+labs—use the heap-owned Z3 input adapter. The solver and OCaml binaries and the
+new-computation-only replay policy are unchanged.

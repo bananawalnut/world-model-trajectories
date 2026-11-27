@@ -75,3 +75,6 @@ async function kernelConsumer(paper:Submission,executor:KernelExecutor,kernel:Ke
  createSidecarServer({client,verifiers});return result;
 }
 void kernelConsumer;void createBrowserOCamlExecutor;
+
+const restoredSlot: import('../index.mjs').Submission['restoredEvidence'] = undefined;
+void restoredSlot;

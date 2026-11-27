@@ -5,8 +5,8 @@ const base=process.env.BASE||'http://127.0.0.1:8799/';
 const browser=await chromium.launch({headless:true,...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{})});
 const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];
 page.on('pageerror',e=>errors.push(e.message));
-async function idle(){await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation')?.disabled===true,null,{timeout:90000});assert.equal(await page.locator('#paper-error').textContent(),'');}
-async function click(selector){await page.click(selector);await idle();}
+async function idle({error=false}={}){await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation')?.disabled===true,null,{timeout:90000});if(!error)assert.equal(await page.locator('#paper-error').textContent(),'');}
+async function click(selector,options){await page.click(selector);await idle(options);}
 try{
  await page.goto(base+'papers.html#paper-kernel-panel');await page.waitForFunction(()=>document.querySelector('#paper-ready')?.classList.contains('rdy'));
  assert(await page.locator('[data-kernel-run]').isDisabled());
@@ -61,6 +61,55 @@ try{
  await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
  if(process.env.PAPER_ARTIFACTS)await page.locator('#paper-proofs').screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-kernel-history.png'});
  console.log('PASS two kernels retain original evidence, v1/v2/v3 ancestry, unrelated-bucket exclusion, stable download after workspace switch and restore without live authority');
+ // Duplicate display IDs cannot let one checked kernel stand in for another.
+ // Observe the actual OCaml worker; restore and review must not execute it.
+ await page.evaluate(()=>{
+  const NativeWorker=window.Worker;window.__kernelNativeWorker=NativeWorker;
+  window.__kernelReplayCalls=0;window.__changeKernelOutput=false;
+  window.Worker=class extends NativeWorker{
+   constructor(url,options){super(url,options);this.kernel=String(url).includes('ocaml-kernel-worker.mjs');if(this.kernel)window.__kernelReplayCalls++;}
+   set onmessage(handler){super.onmessage=event=>{
+    if(this.kernel&&window.__changeKernelOutput&&event.data?.ok){
+     handler.call(this,new MessageEvent('message',{data:{...event.data,output:false}}));
+    }else handler.call(this,event);
+   };}
+  };
+ });
+ const duplicate=structuredClone(restored);duplicate.submission.proofReceipts=[];
+ duplicate.submission.proofs.push({...structuredClone(duplicate.submission.proofs[0]),evidence:{...structuredClone(duplicate.submission.proofs[0].evidence),expectedOutput:false}});
+ await page.setInputFiles('#workspace-file',{name:'duplicate-current-kernels.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(duplicate))});await idle({error:true});
+ assert.match(await page.locator('#paper-error').textContent(),/Duplicate current proof IDs/);
+ assert.equal(await page.locator('#bucket-summary [data-version]').getAttribute('data-version'),'3');
+ assert.equal(await page.locator("#bucket-summary .bucket-snapshot > code").textContent(),"SHA-256 "+second.bucketReceipts[0].after.digest);
+ assert.equal(await page.evaluate(()=>window.__kernelReplayCalls),0);
+ // Reopen the first observation in its original empty bucket. Fresh local
+ // review restores the mapping, never the saved check's authority.
+ const initialBucket=sidecar.buckets[0];
+ const replayWorkspace={format:'wmt.paper-workspace/1',bucketWorkspace:{format:'wmt.bucket-workspace/1',
+  heads:[{id:initialBucket.id,version:initialBucket.version,digest:initialBucket.digest}],versions:[initialBucket],receipts:[]},submission:sidecar.submission};
+ await page.setInputFiles('#workspace-file',{name:'kernel-replay-v1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(replayWorkspace))});await idle();
+ await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
+ assert.equal(await page.evaluate(()=>window.__kernelReplayCalls),0);
+ await page.evaluate(()=>{window.__changeKernelOutput=true;});
+ await click('#submit-to-bucket',{error:true});
+ assert.match(await page.locator('#paper-error').textContent(),/Kernel results did not reproduce/);
+ assert.equal(await page.evaluate(()=>window.__kernelReplayCalls),1);
+ const [rejectedExport]=await Promise.all([page.waitForEvent('download'),page.click('#download-workspace')]);await idle();
+ const rejectedWorkspace=JSON.parse(await readFile(await rejectedExport.path(),'utf8'));
+ assert.equal(rejectedWorkspace.bucketWorkspace.heads[0].version,1);
+ assert.equal(rejectedWorkspace.bucketWorkspace.heads[0].digest,initialBucket.digest);
+ assert.equal(rejectedWorkspace.bucketWorkspace.receipts.length,0);
+ assert.equal(rejectedWorkspace.submission.proofReceipts[0].result.status,'failed');
+ // A subsequent matching execution is the positive control. The interception
+ // always starts the real worker, but changes its output only for the failure.
+ await page.evaluate(()=>{window.__changeKernelOutput=false;});
+ await click('#submit-to-bucket');assert.equal(await page.evaluate(()=>window.__kernelReplayCalls),2);
+ assert.equal(JSON.parse(await page.locator('#bucket-receipt').textContent()).outcome,'inserted');
+ assert.equal(await page.locator('#bucket-summary [data-version]').getAttribute('data-version'),'2');
+ await page.evaluate(()=>{window.Worker=window.__kernelNativeWorker;});
+ await page.setInputFiles('#workspace-file',{name:'kernel-workspace-continued.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(restored))});await idle();
+ await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
+ console.log('PASS duplicate kernel IDs reject restore unchanged; ordinary Submit freshly replays restored code, rejects changed output at v1 and admits only matching output');
  const imported={kernel:sidecar.submission.proofs[0].evidence.request.kernel,inputs:sidecar.submission.proofs[0].evidence.request.inputs};
  await page.setInputFiles('[data-kernel-import]',{name:'my-kernel.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});await idle();
  assert.equal(await page.locator('[data-kernel-run-status]').count(),0);assert.match(await page.locator('[data-kernel-notice]').textContent(),/No code has run/);

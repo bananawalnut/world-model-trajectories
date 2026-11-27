@@ -1,9 +1,11 @@
+import {guardSolverInput,assertOwnedSolverInput} from './solver-input-guard.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 const base=process.env.BASE||'http://127.0.0.1:8799/';
 const browser=await chromium.launch({headless:true,...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{})});
 const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];
+await guardSolverInput(page);
 page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 let wasmFetched=false;
 page.on('request',r=>{if(/ocaml-wasm\.assets\/.*\.wasm/.test(r.url()))wasmFetched=true;});
@@ -16,6 +18,7 @@ async function run(status='consistent') {
   await page.waitForFunction(()=>!document.querySelector('#run-entities').disabled,null,{timeout:60000});
   assert.equal(await page.locator('#entity-error').textContent(),'');
   assert.equal(await page.locator('#entity-verdict').getAttribute('data-status'),status);
+  await assertOwnedSolverInput(page);
   return JSON.parse(await page.locator('#entity-receipt').textContent());
 }
 async function expectError(pattern) {

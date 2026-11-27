@@ -66,7 +66,7 @@ async function execute(request,{executors=new Map(),signal,wallTimeMs=20000}={})
  finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.abort();}
  return sealed('wmt.paper-kernel-run/1',{requestDigest:request.digest,checker,result,createdAt:isoNow(),boundary});
 }
-export async function runPaperKernel(submission,request,options){const paper=clone(submission),snapshot=clone(request);await bindCurrent(paper,snapshot);return execute(snapshot,options);}
+export async function runPaperKernel(submission,request,options){const paper=clone(submission),snapshot=clone(request);await bindCurrent(paper,snapshot);await archiveEvidence(paper);return execute(snapshot,options);}
 async function validateRun(request,run){
  await validateRequest(request);await unseal(run,'wmt.paper-kernel-run/1');
  requireThat(run.requestDigest===request.digest&&run.result.status==='executed'&&run.checker,'A completed execution of this exact kernel request is required.','kernel_not_executed');boundedJSON(run.result.output);
@@ -88,14 +88,14 @@ export async function prepareKernelObservation(submission,request,run,{ir,source
  const mappings=base.proposal.mappings.map(m=>({sourceClaimId:m.sourceClaimId,formalClaimIds:m.formalClaimIds.filter(id=>keep.has(id))})).filter(m=>m.formalClaimIds.length);
  mappings.find(m=>m.sourceClaimId===sourceClaimId).formalClaimIds.push(...ir.claims.map(c=>c.id));
  const proposal=await makeProposal(base.extraction,{ir:combined,mappings,unsupported:base.proposal.unsupported,parserId:'wmt.reviewed-kernel-observation/1'});
- const next={...clone(base),proposal,review:null,proofs:[],proofReceipts:[],evidenceHistory:await archiveEvidence(base)};
+ const next={...clone(base),proposal,review:null,proofs:[],proofReceipts:[],evidenceHistory:await archiveEvidence(base)};delete next.restoredEvidence;
  // The snapshot is part of the artifact; no hidden callback decides semantics.
  return sealed('wmt.kernel-observation/1',{base,request:clone(request),run:clone(run),observationIR:clone(ir),sourceClaimId,submission:next,boundary});
 }
 async function validateDraft(draft){
  await unseal(draft,'wmt.kernel-observation/1');
  const fresh=await prepareKernelObservation(draft.base,draft.request,draft.run,{ir:draft.observationIR,sourceClaimId:draft.sourceClaimId});
- requireThat(fresh.submission.proposal.digest===draft.submission.proposal.digest,'Observation formula/source binding changed.','binding_mismatch');return fresh;
+ requireThat(fresh.submission.proposal.digest===draft.submission.proposal.digest,'Observation formula/source binding changed.','binding_mismatch');requireThat(canonical(fresh.submission.evidenceHistory??[])===canonical(draft.submission.evidenceHistory??[])&&canonical(fresh.submission.restoredEvidence??null)===canonical(draft.submission.restoredEvidence??null),'Observation evidence history changed.','binding_mismatch');return fresh;
 }
 export async function reviewKernelObservation(draft,{actorId}){
  const fresh=await validateDraft(draft);

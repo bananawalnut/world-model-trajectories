@@ -1,8 +1,8 @@
 import {requireThat,clone,digest,text,isoNow,sha256,canonical} from './hash.mjs';
-import {extractClaims} from './pdf.mjs';
+import {extractClaims,EXTRACTION_POLICY} from './pdf.mjs';
 import {encodeBase64,decodeBase64,formalizeClaims,makeProposal,reviewProposal} from './claims.mjs';
-import {checkProof,validateProof} from './proofs.mjs';
-import {archiveEvidence,validateEvidenceHistory} from './evidence-history.mjs';
+import {checkProof,validateCurrentProofs,currentProofReceipt} from './proofs.mjs';
+import {foldRestoredEvidence,restoreEvidence} from './evidence-history.mjs';
 export async function createSubmission({bytes,fileName='paper.pdf',title,authors,rfcRef=null,publicationRef=null,proofs=[]},client,options={}) {
   requireThat(Array.isArray(authors) && authors.length>0 && authors.length<=30,'At least one author is required.');authors.forEach(a=>text(a,'Author name',200));
   for(const [label,value] of Object.entries({rfcRef,publicationRef}))if(value!==null)text(value,label,500);
@@ -12,7 +12,7 @@ export async function createSubmission({bytes,fileName='paper.pdf',title,authors
   requireThat(document.format==='wmt.pdf-document/1',document.message??'PDF extraction failed.',document.stopReason??'extraction_error');
   requireThat(document.sha256===await sha256(source),'Extraction source checksum mismatch.','binding_mismatch');
   const extraction=await extractClaims(document,options.claimExtractor?{policy:options.claimExtractor.id,selectCandidates:options.claimExtractor.select}:{});
-  for(const proof of proofs)await validateProof(proof);
+  await validateCurrentProofs(proofs);
   const metadata={title:text(title,'Paper title',500),authors:clone(authors),rfcRef,publicationRef,documentHash:document.sha256};
   return {format:'wmt.paper-submission/1',id:'paper_'+await digest('submission',metadata),...metadata,document,extraction,
     source:{fileName,mediaType:'application/pdf',sha256:document.sha256,base64:encodeBase64(source)},
@@ -28,20 +28,35 @@ export async function reviewSubmission(submission,options) {
   return {...clone(submission),review,proofReceipts:[]};
 }
 export async function verifySubmissionProofs(submission,client,options={}) {
-  requireThat(Array.isArray(submission.proofs) && submission.proofs.length<=16 && canonical(submission.proofs).length<=18000000,'Proof artifacts exceed the submission budget.','resource_limit');
+  submission=clone(submission);
+  await validateCurrentProofs(submission.proofs);
+  const evidenceHistory=await foldRestoredEvidence(submission);
   const receipts=[];
   for(const proof of submission.proofs)receipts.push(await checkProof(proof,submission,client,options));
-  return {...clone(submission),proofReceipts:receipts};
+  requireThat(new TextEncoder().encode(canonical(receipts)).byteLength<=18000000,'New proof receipts exceed the 18 MB UTF-8 budget.','resource_limit');
+  const next={...submission,evidenceHistory,proofReceipts:receipts};delete next.restoredEvidence;return next;
+}
+export async function attachCheckedProof(submission,proof,receipt){
+  const next=clone(submission),artifact=clone(proof),result=clone(receipt);
+  const history=await foldRestoredEvidence(next);
+  next.proofs=[...next.proofs,artifact];await validateCurrentProofs(next.proofs);
+  next.proofReceipts=[...next.proofReceipts,result];
+  requireThat(new TextEncoder().encode(canonical(next.proofReceipts)).byteLength<=18000000,'New proof receipts exceed the 18 MB UTF-8 budget.','resource_limit');
+  requireThat((await currentProofReceipt(next,artifact))?.result.status==='checked','Attach a checked receipt for this exact artifact and current review.','binding_mismatch');
+  next.evidenceHistory=history;delete next.restoredEvidence;return next;
 }
 export async function restoreSubmission(saved,client,options={}) {
   requireThat(saved?.format==='wmt.paper-submission/1' && saved.source?.mediaType==='application/pdf','Expected a saved paper submission.');
+  saved=clone(saved);
+  requireThat(saved.extraction?.policy===(options.claimExtractor?.id??EXTRACTION_POLICY),'Install and select the saved extraction policy before restoring this paper.','unsupported');
   let fresh=await createSubmission({bytes:decodeBase64(saved.source.base64),fileName:saved.source.fileName,title:saved.title,
     authors:saved.authors,rfcRef:saved.rfcRef,publicationRef:saved.publicationRef,proofs:saved.proofs},client,options);
   requireThat(fresh.id===saved.id && fresh.document.sha256===saved.source.sha256,'Saved paper source/metadata checksum mismatch.');
+  requireThat(canonical(fresh.extraction)===canonical(saved.extraction),'Saved extraction identity changed; source claims cannot be rebound.','binding_mismatch');
   if(saved.proposal)fresh=await formalizeSubmission(fresh,saved.proposal);
   // Preserve saved verdicts as history, never as fresh authorization. Validate
   // against the re-extracted source without invoking an installed executor.
   const historical={...saved,document:fresh.document,extraction:fresh.extraction};
-  fresh.evidenceHistory=saved.proofReceipts.length?await archiveEvidence(historical):await validateEvidenceHistory(historical);
+  Object.assign(fresh,await restoreEvidence(historical));
   return fresh; // Re-extracted, with no current review or proof-check verdict.
 }

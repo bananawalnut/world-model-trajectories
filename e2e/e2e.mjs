@@ -1,3 +1,4 @@
+import {guardSolverInput,assertOwnedSolverInput} from './solver-input-guard.mjs';
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE || 'http://localhost:8791/';
@@ -12,6 +13,7 @@ const PEN_NOFLY = JSON.stringify({
 
 const browser = await chromium.launch({ ...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{}),headless:true });
 const page = await browser.newPage();
+await guardSolverInput(page);
 const errs = [];
 page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -150,6 +152,7 @@ await page.waitForFunction(() => /Collective conflicts/.test(document.querySelec
 console.log('· worked KB: reset + 9 claims + ≥3 conflicts + ≥3 positions + coherent-position acceptance');
 
 if (errs.length) fail('console/page errors:\n' + errs.join('\n'));
+await assertOwnedSolverInput(page,{minimumCalls:2});
 console.log('PASS — full real-browser stack verified (wasm core + Z3-wasm + DOM + lattice + seam)');
 await browser.close();
 process.exit(0);

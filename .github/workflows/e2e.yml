@@ -18,6 +18,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '20' }
+      - name: Verify native compiler against pinned Z3
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/wmt-z3" --no-deps z3-solver==4.16.0.0
+          "$RUNNER_TEMP/wmt-z3/bin/z3" --version
+          PATH="$RUNNER_TEMP/wmt-z3/bin:$PATH" cargo test --locked --manifest-path crate/Cargo.toml
       - name: Install paper SDK dependencies
         run: npm ci --prefix site/sdk --no-audit --no-fund
       - name: Verify PDF extraction, bucket transactions, proofs and Castalia projections
@@ -110,3 +115,10 @@ jobs:
           BASE: http://localhost:8799/
           PW_CHANNEL: chromium
         run: node paper-kernels.mjs
+
+      - name: Reject alpha-renamed quantified contradictions through browser Wasm
+        working-directory: e2e
+        env:
+          BASE: http://localhost:8799/
+          PW_CHANNEL: chromium
+        run: node quantifiers.mjs

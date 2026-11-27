@@ -31,7 +31,7 @@
 //! truth.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use wasm_bindgen::prelude::*;
 
 fn dtrue() -> bool {
@@ -139,76 +139,106 @@ struct Core {
 
 // ---- IR → SMT-LIB2 (private compile target) ------------------------------
 
-fn term_smt(t: &Term) -> String {
+// SMT uses one spelling for bound variables and declared functions/constants.
+// The IR distinguishes them structurally. Alpha-rename only variable nodes,
+// preserving lexical scope and every declared symbol's original spelling.
+fn term_names(t: &Term, names: &mut BTreeSet<String>) {
     match t {
-        Term::Var { name } => name.clone(),
-        Term::Int { v } => {
-            if *v < 0 {
-                format!("(- {})", -v)
-            } else {
-                v.to_string()
+        Term::Var { name } => { names.insert(name.clone()); }
+        Term::App { name, args } => {
+            names.insert(name.clone());
+            for arg in args { term_names(arg, names); }
+        }
+        Term::Arith { args, .. } => for arg in args { term_names(arg, names); },
+        _ => {}
+    }
+}
+
+fn formula_names(f: &Formula, names: &mut BTreeSet<String>) {
+    match f {
+        Formula::Pred { name, args } => {
+            names.insert(name.clone());
+            for arg in args { term_names(arg, names); }
+        }
+        Formula::Eq { a, b } | Formula::Cmp { a, b, .. } => {
+            term_names(a, names); term_names(b, names);
+        }
+        Formula::Not { x } => formula_names(x, names),
+        Formula::And { xs } | Formula::Or { xs } => {
+            for x in xs { formula_names(x, names); }
+        }
+        Formula::Imp { a, b } | Formula::Iff { a, b } => {
+            formula_names(a, names); formula_names(b, names);
+        }
+        Formula::Forall { vars, body } | Formula::Exists { vars, body } => {
+            for var in vars {
+                names.insert(var.name.clone());
+                names.insert(var.sort.clone());
             }
+            formula_names(body, names);
+        }
+    }
+}
+
+fn term_smt(t: &Term, env: &[(String, String)]) -> String {
+    match t {
+        Term::Var { name } => env.iter().rev().find(|(original, _)| original == name)
+            .map(|(_, fresh)| fresh.clone()).unwrap_or_else(|| name.clone()),
+        Term::Int { v } => {
+            if *v < 0 { format!("(- {})", -v) } else { v.to_string() }
         }
         Term::Real { v } => v.clone(),
         Term::App { name, args } => {
-            if args.is_empty() {
-                name.clone()
-            } else {
-                format!(
-                    "({} {})",
-                    name,
-                    args.iter().map(term_smt).collect::<Vec<_>>().join(" ")
-                )
-            }
+            if args.is_empty() { name.clone() }
+            else { format!("({} {})", name, args.iter().map(|a| term_smt(a, env)).collect::<Vec<_>>().join(" ")) }
         }
-        Term::Arith { op, args } => format!(
-            "({} {})",
-            op,
-            args.iter().map(term_smt).collect::<Vec<_>>().join(" ")
-        ),
+        Term::Arith { op, args } => format!("({} {})", op,
+            args.iter().map(|a| term_smt(a, env)).collect::<Vec<_>>().join(" ")),
+    }
+}
+
+fn form_smt_scoped(f: &Formula, names: &mut BTreeSet<String>,
+                   env: &mut Vec<(String, String)>, next: &mut usize) -> String {
+    match f {
+        Formula::Pred { name, args } => {
+            if args.is_empty() { name.clone() }
+            else { format!("({} {})", name, args.iter().map(|a| term_smt(a, env)).collect::<Vec<_>>().join(" ")) }
+        }
+        Formula::Eq { a, b } => format!("(= {} {})", term_smt(a, env), term_smt(b, env)),
+        Formula::Cmp { rel, a, b } => format!("({} {} {})", rel, term_smt(a, env), term_smt(b, env)),
+        Formula::Not { x } => format!("(not {})", form_smt_scoped(x, names, env, next)),
+        Formula::And { xs } | Formula::Or { xs } => {
+            let op = if matches!(f, Formula::And { .. }) { "and" } else { "or" };
+            format!("({} {})", op, xs.iter().map(|x| form_smt_scoped(x, names, env, next)).collect::<Vec<_>>().join(" "))
+        }
+        Formula::Imp { a, b } | Formula::Iff { a, b } => {
+            let op = if matches!(f, Formula::Imp { .. }) { "=>" } else { "=" };
+            format!("({} {} {})", op, form_smt_scoped(a, names, env, next), form_smt_scoped(b, names, env, next))
+        }
+        Formula::Forall { vars, body } | Formula::Exists { vars, body } => {
+            let q = if matches!(f, Formula::Forall { .. }) { "forall" } else { "exists" };
+            let depth = env.len();
+            let mut bindings = Vec::new();
+            for var in vars {
+                let fresh = loop {
+                    let candidate = format!("__wmt_bound_{}", next);
+                    *next += 1;
+                    if names.insert(candidate.clone()) { break candidate; }
+                };
+                bindings.push(format!("({} {})", fresh, var.sort));
+                env.push((var.name.clone(), fresh));
+            }
+            let rendered = form_smt_scoped(body, names, env, next);
+            env.truncate(depth);
+            format!("({} ({}) {})", q, bindings.join(" "), rendered)
+        }
     }
 }
 
 fn form_smt(f: &Formula) -> String {
-    match f {
-        Formula::Pred { name, args } => {
-            if args.is_empty() {
-                name.clone()
-            } else {
-                format!(
-                    "({} {})",
-                    name,
-                    args.iter().map(term_smt).collect::<Vec<_>>().join(" ")
-                )
-            }
-        }
-        Formula::Eq { a, b } => format!("(= {} {})", term_smt(a), term_smt(b)),
-        Formula::Cmp { rel, a, b } => {
-            format!("({} {} {})", rel, term_smt(a), term_smt(b))
-        }
-        Formula::Not { x } => format!("(not {})", form_smt(x)),
-        Formula::And { xs } => {
-            format!("(and {})", xs.iter().map(form_smt).collect::<Vec<_>>().join(" "))
-        }
-        Formula::Or { xs } => {
-            format!("(or {})", xs.iter().map(form_smt).collect::<Vec<_>>().join(" "))
-        }
-        Formula::Imp { a, b } => format!("(=> {} {})", form_smt(a), form_smt(b)),
-        Formula::Iff { a, b } => format!("(= {} {})", form_smt(a), form_smt(b)),
-        Formula::Forall { vars, body } | Formula::Exists { vars, body } => {
-            let q = if matches!(f, Formula::Forall { .. }) {
-                "forall"
-            } else {
-                "exists"
-            };
-            let bs = vars
-                .iter()
-                .map(|v| format!("({} {})", v.name, v.sort))
-                .collect::<Vec<_>>()
-                .join(" ");
-            format!("({} ({}) {})", q, bs, form_smt(body))
-        }
-    }
+    let mut names = BTreeSet::new();
+    formula_names(f, &mut names);
+    form_smt_scoped(f, &mut names, &mut Vec::new(), &mut 0)
 }
 
 // ---- IR → readable English (the only logical form a human sees) ----------
@@ -2201,6 +2231,62 @@ mod tests {
         assert_eq!(form_smt(&c.claims[0].formula), "P");
         assert_eq!(form_en(&c.claims[0].formula), "P");
         if let Some(o) = z3(&c.smt_check()) { assert_eq!(head(&o), "sat"); }
+    }
+
+    #[test]
+    fn quantifier_cannot_capture_declared_constant() {
+        for binder in ["x", "y", "__wmt_bound_0"] {
+            let mut c = Core::default();
+            let input = serde_json::json!({
+                "sorts":["Thing"],
+                "funcs":[{"name":"x","args":[],"ret":"Thing"},{"name":"b","args":[],"ret":"Thing"}],
+                "claims":[
+                    {"id":"singleton","formula":{"op":"forall","vars":[{"name":binder,"sort":"Thing"}],
+                     "body":{"op":"eq","a":{"t":"var","name":binder},"b":{"t":"app","name":"x","args":[]}}}},
+                    {"id":"distinct","formula":{"op":"not","x":{"op":"eq",
+                     "a":{"t":"app","name":"b","args":[]},"b":{"t":"app","name":"x","args":[]}}}}
+                ]
+            });
+            assert!(c.ingest(&input.to_string()).0);
+            if let Some(output) = z3(&c.smt_check()) { assert_eq!(head(&output), "unsat", "{binder}: {output}"); }
+        }
+    }
+
+    #[test]
+    fn quantifier_renaming_preserves_shadowing_and_avoids_generated_names() {
+        let f: Formula = serde_json::from_value(serde_json::json!({
+            "op":"forall","vars":[{"name":"x","sort":"Thing"}],"body":{"op":"and","xs":[
+                {"op":"exists","vars":[{"name":"x","sort":"Thing"}],"body":{"op":"eq",
+                 "a":{"t":"var","name":"x"},"b":{"t":"app","name":"__wmt_bound_0","args":[]}}},
+                {"op":"eq","a":{"t":"var","name":"x"},"b":{"t":"var","name":"x"}},
+                {"op":"forall","vars":[{"name":"y","sort":"Thing"}],"body":{"op":"eq",
+                 "a":{"t":"var","name":"x"},"b":{"t":"var","name":"x"}}}
+            ]}
+        })).unwrap();
+        let before = serde_json::to_string(&f).unwrap();
+        let english = form_en(&f);
+        let smt = form_smt(&f);
+        assert_eq!(smt, "(forall ((__wmt_bound_1 Thing)) (and (exists ((__wmt_bound_2 Thing)) (= __wmt_bound_2 __wmt_bound_0)) (= __wmt_bound_1 __wmt_bound_1) (forall ((__wmt_bound_3 Thing)) (= __wmt_bound_1 __wmt_bound_1))))");
+        assert_eq!(serde_json::to_string(&f).unwrap(), before);
+        assert_eq!(form_en(&f), english);
+        if let Some(output) = z3(&format!("(declare-sort Thing 0)\n(declare-const __wmt_bound_0 Thing)\n(assert {})\n(check-sat)", smt)) {
+            assert_eq!(head(&output), "sat", "{output}");
+        }
+    }
+
+    #[test]
+    fn binders_do_not_capture_predicates_or_function_applications() {
+        let mut c = Core::default();
+        assert!(c.ingest(r#"{"preds":[{"name":"P","args":[]}],
+            "funcs":[{"name":"f","args":["Int"],"ret":"Int"}],"claims":[
+            {"id":"predicate","formula":{"op":"forall","vars":[{"name":"P","sort":"Int"}],
+              "body":{"op":"imp","a":{"op":"pred","name":"P","args":[]},
+                "b":{"op":"eq","a":{"t":"var","name":"P"},"b":{"t":"var","name":"P"}}}}},
+            {"id":"function","formula":{"op":"forall","vars":[{"name":"f","sort":"Int"}],
+              "body":{"op":"eq","a":{"t":"app","name":"f","args":[{"t":"var","name":"f"}]},
+                "b":{"t":"var","name":"f"}}}}
+            ]}"#).0);
+        if let Some(output) = z3(&c.smt_check()) { assert_eq!(head(&output), "sat", "{output}"); }
     }
 
     #[test]

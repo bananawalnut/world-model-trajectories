@@ -28,7 +28,7 @@ export interface ProofResult {run?:import('./kernels.mjs').KernelRun;status:'not
 export interface ProofReceipt {format:'wmt.proof-receipt/1';id:string;proofId:string;proofDigest:string;binding:Proof['binding'];checker:{id:string;revision:string|null}|null;result:ProofResult;boundary:string;checkedAt:string|null}
 /** Historical artifacts and self-attributed verdicts; never current check authority. */
 export interface EvidenceHistoryEntry {format:'wmt.evidence-history-entry/1';id:string;documentHash:string;proposal:Proposal|null;review:Review|null;proofs:Proof[];proofReceipts:ProofReceipt[]}
-export interface Submission {format:'wmt.paper-submission/1';id:string;title:string;authors:string[];rfcRef:string|null;publicationRef:string|null;documentHash:string;document:PdfDocument;extraction:Extraction;source:{fileName:string;mediaType:'application/pdf';sha256:string;base64:string};proposal:Proposal|null;review:Review|null;proofs:Proof[];proofReceipts:ProofReceipt[];evidenceHistory?:EvidenceHistoryEntry[];createdAt:string}
+export interface Submission {format:'wmt.paper-submission/1';id:string;title:string;authors:string[];rfcRef:string|null;publicationRef:string|null;documentHash:string;document:PdfDocument;extraction:Extraction;source:{fileName:string;mediaType:'application/pdf';sha256:string;base64:string};proposal:Proposal|null;review:Review|null;proofs:Proof[];proofReceipts:ProofReceipt[];evidenceHistory?:EvidenceHistoryEntry[]; restoredEvidence?:EvidenceHistoryEntry;createdAt:string}
 export interface BucketRef {id:string;version:number;digest:string}
 export interface Bucket extends BucketRef {format:'wmt.bucket/1';name:string;scope:'personal'|'rfc';owner:string;rfcRef:string|null;parent:BucketRef|null;ir:WmtIR;provenance:Record<string,unknown>;createdAt:string}
 export interface BucketReceipt {consistency?:ConsistencyResult;format:'wmt.bucket-receipt/1';id:string;actorId:string;bucket:BucketRef;submissionId:string;documentHash:string;proposalDigest:string;reviewDigest:string;inputDigest:string;logicProfile:string;budgets:Limits;analysis:Analysis;operationDigest:string;outcome:'inserted'|'unchanged'|'conflict'|'stopped';before:BucketRef;after:BucketRef;addedClaimIds:string[];inputIR:WmtIR;boundary:string;createdAt:string}
@@ -133,3 +133,14 @@ export function createModelClaimSelector(options:{completeJSON(input:{prompt:str
 export * from "./proof-candidates.mjs";
 export * from './definition-review.mjs';
 export * from './kernels.mjs';
+
+/** Validate current attachments; display IDs must be unique within this set. */
+export function validateCurrentProofs(proofs:Proof[]):Promise<Proof[]>;
+export function proofMatchesReview(proof:Proof,submission:Submission):boolean;
+/** Exact digest, binding and receipt integrity; never searches historical results. */
+export function currentProofReceipt(submission:Submission,proof:Proof):Promise<ProofReceipt|null>;
+export function validateWorkspaceShape(workspace:BucketWorkspace):BucketWorkspace;
+
+export function validateCurrentProofShape(proofs:Proof[]):Proof[];
+
+export function attachCheckedProof(submission:Submission,proof:Proof,receipt:ProofReceipt):Promise<Submission>;

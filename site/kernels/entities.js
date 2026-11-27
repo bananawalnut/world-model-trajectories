@@ -1,5 +1,6 @@
 import init, { WmtEngine } from '../pkg/wmt_core.js';
 import z3Module from '../vendor/z3/z3-solver.bundle.mjs';
+import {lowLevelEvaluator} from '../sdk/analysis.mjs';
 import { digest } from './model.mjs';
 import { resolveSchemas, validateGraph, prepareComparison, graphBindings, snapshotHashes, entityClaims } from './entity-model.mjs';
 
@@ -7,7 +8,7 @@ const $ = id => document.getElementById(id);
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STORE = 'wmt.entity-lab.v1';
 const RUNTIME = new URLSearchParams(location.search).get('runtime') === 'js' ? 'js' : 'wasm';
-let engine, Z3, prelude, build, demo, schemas, worker;
+let engine, evaluate, prelude, build, demo, schemas, worker;
 let ready = false, busy = false, revision = 0, current = null, positions = [];
 try {
   const saved = JSON.parse(localStorage.getItem(STORE));
@@ -111,10 +112,7 @@ async function solve() {
   engine.analyze_begin(); let steps = 0;
   for (let script=engine.analyze_next();script;script=engine.analyze_next()) {
     if (++steps>200) throw new Error('Analysis budget exhausted.');
-    const config=Z3.mk_config(), context=Z3.mk_context(config);
-    let answer;
-    try { answer=await Z3.eval_smtlib2_string(context,script); }
-    finally {Z3.del_context(context);Z3.del_config(config);}
+    const answer=await evaluate(script);
     engine.analyze_feed(String(answer).trim());
   }
   return JSON.parse(engine.analyze_result());
@@ -207,7 +205,7 @@ async function boot() {
     const fetchFile=async(name,json=false)=>{const r=await fetch('./kernels/'+name);if(!r.ok)throw new Error(`${name} unavailable`);return json?r.json():r.text();};
     const [_,z,p,b,g,s]=await Promise.all([init(),(z3Module.init||z3Module.default?.init)(),
       fetchFile('entity-prelude.ml'),fetchFile('build-receipt.json',true),fetchFile('entity-graph.json',true),fetchFile('entity-schemas.json',true)]);
-    engine=new WmtEngine();Z3=z.Z3;prelude=p;build=b;demo={graph:g,document:s};
+    engine=new WmtEngine();evaluate=lowLevelEvaluator(z.Z3,z.em);prelude=p;build=b;demo={graph:g,document:s};
     $('graph-source').value=JSON.stringify(g,null,2);$('schema-source').value=JSON.stringify(s,null,2);refresh();
     ready=true;setBusy(false);
     $('entity-ready').textContent=`Z3 ready · OCaml ${RUNTIME==='wasm'?'Wasm':'JavaScript'} worker available`;$('entity-ready').classList.add('rdy');

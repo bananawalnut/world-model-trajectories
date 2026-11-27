@@ -1,12 +1,13 @@
 import init, { WmtEngine } from '../pkg/wmt_core.js';
 import z3Module from '../vendor/z3/z3-solver.bundle.mjs';
+import {lowLevelEvaluator} from '../sdk/analysis.mjs';
 import { MATERIALS, fraction, displayFraction, equalFractions, claimsFor, digest } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const escape = s => String(s).replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STORE = 'wmt.kernel-lab.v1';
 const RUNTIME = new URLSearchParams(location.search).get('runtime') === 'js' ? 'js' : 'wasm';
-let engine, Z3, build, example, worker, current = null, revision = 0, busy = false;
+let engine, evaluate, build, example, worker, current = null, revision = 0, busy = false;
 let positions = [];
 try { const saved = JSON.parse(localStorage.getItem(STORE)); if (saved?.format === 1 && Array.isArray(saved.positions)) positions = saved.positions; } catch {}
 
@@ -45,11 +46,7 @@ async function solve() {
   let steps = 0;
   for (let script = engine.analyze_next(); script; script = engine.analyze_next()) {
     if (++steps > 200) throw new Error('Analysis budget exhausted.');
-    const config = Z3.mk_config();
-    const context = Z3.mk_context(config);
-    let answer;
-    try { answer = await Z3.eval_smtlib2_string(context,script); }
-    finally { Z3.del_context(context); Z3.del_config(config); }
+    const answer=await evaluate(script);
     engine.analyze_feed(String(answer).trim());
   }
   return JSON.parse(engine.analyze_result());
@@ -190,7 +187,7 @@ async function boot() {
       fetch('./kernels/user-kernel.ml').then(r=>{if(!r.ok)throw new Error('OCaml example unavailable');return r.text();}),
       fetch('./kernels/build-receipt.json').then(r=>{if(!r.ok)throw new Error('Kernel build record unavailable');return r.json();}),
     ]);
-    engine=new WmtEngine();Z3=z.Z3;example=code;build=receipt;
+    engine=new WmtEngine();evaluate=lowLevelEvaluator(z.Z3,z.em);example=code;build=receipt;
     $('user-source').value=example;
     $('lab-ready').textContent=`Z3 ready · OCaml ${RUNTIME === 'wasm' ? 'Wasm' : 'JavaScript'} worker available`;
     $('lab-ready').classList.add('rdy');

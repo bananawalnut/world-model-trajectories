@@ -1,3 +1,4 @@
+import {lowLevelEvaluator} from './sdk/analysis.mjs';
 // world-model-trajectories — the instrument.
 // wmt-core (Rust→wasm) owns the typed IR, the IR↔SMT compiler, the English
 // renderer, the trajectory, and the lattice/repair drivers. Z3 (wasm) is
@@ -8,7 +9,7 @@ const VER = '__WMTVER__';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const short = (id) => id.replace(/^c_/, '').replace(/_/g, ' ');
-let engine, Z3, z3ok = false;
+let engine, evaluate, z3ok = false;
 
 async function boot() {
   const m = await import(`./pkg/wmt_core.js?v=${VER}`);
@@ -21,7 +22,7 @@ async function boot() {
   engine = new m.WmtEngine();
   try {
     const z = await z3Init();
-    Z3 = z.Z3; z3ok = true;
+    evaluate = lowLevelEvaluator(z.Z3,z.em); z3ok = true;
     const el = $('#z3'); el.textContent = 'Z3 ready'; el.classList.add('rdy');
   } catch (e) { $('#z3').textContent = 'Z3 failed'; console.error(e); }
   wire();
@@ -29,11 +30,7 @@ async function boot() {
 }
 
 async function run(script) {
-  const cfg = Z3.mk_config();
-  const ctx = Z3.mk_context(cfg);
-  const out = await Z3.eval_smtlib2_string(ctx, script);
-  try { Z3.del_context(ctx); } catch (_) {}
-  return String(out).trim();
+  return String(await evaluate(script)).trim();
 }
 const z3head = (o) => (o.split('\n').map((x) => x.trim()).find(Boolean) || '');
 

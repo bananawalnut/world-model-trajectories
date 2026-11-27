@@ -401,6 +401,9 @@
                       "properties": {
                         "evidenceHistory": {
                           "$ref": "#/components/schemas/EvidenceHistory"
+                        },
+                        "restoredEvidence": {
+                          "$ref": "#/components/schemas/RestoredEvidence"
                         }
                       }
                     }
@@ -2077,6 +2080,10 @@
             }
           }
         }
+      },
+      "RestoredEvidence": {
+        "$ref": "#/components/schemas/EvidenceHistory/items",
+        "description": "Optional single legacy/current evidence snapshot retained on restore when ordinary history is full. Historical only; no live authority. Its former current capacity is preserved; hosts enforce an envelope byte budget."
       }
     }
   }

@@ -38,7 +38,7 @@ export function mountReasoningPanel(root,{client,submission,state={},onLocate,on
     root.querySelector('[data-cancel]').onclick=()=>state.controller?.abort();
     root.querySelector('[data-export-witness]')?.addEventListener('click',()=>download({proof:state.artifact,receipt:state.witness},'wmt-explanation.json'));
     root.querySelector('[data-export-defaults]')?.addEventListener('click',()=>download(state.defeasible,'wmt-defaults-analysis.json'));
-    root.querySelector('[data-attach-witness]')?.addEventListener('click',()=>{onAttach(state.artifact,state.witness);state.notice='Checked witness attached to the current local paper sidecar.';render();});
+    root.querySelector('[data-attach-witness]')?.addEventListener('click',async()=>{try{await onAttach(state.artifact,state.witness);state.notice='Checked witness attached to the current local paper sidecar.';}catch(error){state.notice=error.message;}render();});
     state.extensions??={};mountDefaultExtensions(root.querySelector('[data-entity-extensions]'),{client,submission,request:{defaultClaimIds:state.defaults.filter(id=>id!==target),targetClaimId:target},state:state.extensions,repository,onWorkspace,onLocate});
     if(state.busy)root.querySelectorAll('button,input,select').forEach(e=>e.disabled=!e.matches('[data-cancel]'));
   };
