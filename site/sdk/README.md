@@ -704,7 +704,7 @@ flowchart LR
    than proving anything by explosion. Narrow it to a chosen coherent position
    when needed. This operation does not search all consistent subsets of an
    inconsistent pool.
-3. Run the unchanged Rust `witness_begin/next/feed/result` driver against Z3.
+3. Run the Rust `witness_begin/next/feed/result` driver against Z3.
    Every reply must be SAT/UNSAT without unexpected errors; UNKNOWN stops.
 4. Verify the returned IDs belong to the pool. Independently recheck that its
    premises are SAT and their conjunction with the negated target is UNSAT.
@@ -929,7 +929,7 @@ An independent test oracle exhausts all candidate consequent subsets and
 computes their fixed points separately. It agrees with the search for support
 chains, self-support cycles, delayed conflicts, and a three-way conflict where
 all pairs are consistent. Native Node and real Chrome run the same adapter and
-unchanged Rust compiler / Z3 4.16 solver assets.
+same Rust compiler (rebuilt for capture-free binders) and Z3 4.16 solver assets.
 
 ### Preference among extensions
 

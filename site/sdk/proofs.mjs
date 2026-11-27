@@ -1,5 +1,5 @@
 import {DEFEASIBLE_POLICY} from './reasoning.mjs';
-import {closed,requireThat,digest,sha256,canonical,clone,text,isoNow} from './hash.mjs';
+import {closed,requireThat,digest,sha256,canonical,clone,text,isoNow,utf8Bytes} from './hash.mjs';
 import {decodeBase64} from './claims.mjs';
 export async function makeEntailmentProof(submission,{id,targetClaimId,premiseClaimIds}) {
   requireThat(submission.review,'Review the formalization before binding a proof.');
@@ -15,7 +15,7 @@ export async function validateProof(proof) {
   closed(proof,['format','id','kind','binding','evidence','assets'],'proof');
   requireThat(proof.format==='wmt.computational-proof/1','Expected wmt.computational-proof/1.');text(proof.id,'Proof ID',200);text(proof.kind,'Proof kind',100);
   requireThat(Array.isArray(proof.assets) && proof.assets.length<=8 && typeof proof.evidence==='object' && proof.evidence!==null,'Invalid proof evidence/assets.');
-  requireThat(canonical(proof.evidence).length<=200000,'Proof evidence exceeds the byte budget.','resource_limit');
+  requireThat(utf8Bytes(proof.evidence)<=200000,'Proof evidence exceeds the byte budget.','resource_limit');
   if(proof.binding!==null) {
     closed(proof.binding,['documentHash','proposalDigest','irDigest','claimIds'],'proof binding');
     for(const key of ['documentHash','proposalDigest','irDigest'])requireThat(/^[0-9a-f]{64}$/.test(proof.binding[key]),'Proof bindings require full SHA-256 digests.');
@@ -33,7 +33,7 @@ export async function validateProof(proof) {
 }
 // Display IDs identify rows; only the complete artifact digest identifies evidence.
 export function validateCurrentProofShape(proofs) {
-  requireThat(Array.isArray(proofs)&&proofs.length<=16&&canonical(proofs).length<=18000000,'Proof artifacts exceed the submission budget.','resource_limit');
+  requireThat(Array.isArray(proofs)&&proofs.length<=16&&utf8Bytes(proofs)<=18000000,'Proof artifacts exceed the submission budget.','resource_limit');
   requireThat(new Set(proofs.map(p=>p?.id)).size===proofs.length,'Duplicate current proof IDs.','binding_mismatch');
   return proofs;
 }

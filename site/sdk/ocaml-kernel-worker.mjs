@@ -1,11 +1,14 @@
 /* Classic worker, fresh compiler/toplevel for each explicitly requested run. */
 const quote=s=>'"'+Array.from(new TextEncoder().encode(s),n=>'\\'+String(n).padStart(3,'0')).join('')+'"';
+// Fully qualify constructors: kernel source is evaluated first and may define
+// its own String/Number/Array/... constructors that would otherwise win.
+const K='Wmt_Paper_Kernel.';
 function value(x){
- if(x===null)return 'Null';if(typeof x==='boolean')return `Bool ${x}`;
- if(typeof x==='number')return `Number ${quote(String(x))}`;
- if(typeof x==='string')return `String ${quote(x)}`;
- if(Array.isArray(x))return 'Array ['+x.map(x=>'('+value(x)+')').join(';')+']';
- return 'Object ['+Object.entries(x).map(([k,v])=>'('+quote(k)+',('+value(v)+'))').join(';')+']';
+ if(x===null)return K+'Null';if(typeof x==='boolean')return `${K}Bool ${x}`;
+ if(typeof x==='number')return `${K}Number ${quote(String(x))}`;
+ if(typeof x==='string')return `${K}String ${quote(x)}`;
+ if(Array.isArray(x))return K+'Array ['+x.map(x=>'('+value(x)+')').join(';')+']';
+ return K+'Object ['+Object.entries(x).map(([k,v])=>'('+quote(k)+',('+value(v)+'))').join(';')+']';
 }
 const prelude=String.raw`
 module Wmt_Paper_Kernel = struct
@@ -43,7 +46,7 @@ self.onmessage=async({data})=>{
   for(const source of data.libraries)evaluate(source);
   evaluate(prelude);evaluate(data.source);
   const request=value({inputs:data.inputs,claims:data.claims});
-  const output=evaluate(`let () = print_endline ("WMT_PAPER_RESULT:" ^ Wmt_Paper_Kernel.json ((run : Wmt_Paper_Kernel.json -> Wmt_Paper_Kernel.json) (${request})));;`);
+  const output=evaluate(`let () = Stdlib.print_endline ("WMT_PAPER_RESULT:" ^ Wmt_Paper_Kernel.json ((run : Wmt_Paper_Kernel.json -> Wmt_Paper_Kernel.json) (${request})));;`);
   const lines=output.split('\n').filter(x=>x.startsWith('WMT_PAPER_RESULT:'));
   if(lines.length!==1)throw new Error('Kernel must return one JSON result.');
   if(lines[0].length>200020)throw new Error('Kernel output exceeds the byte budget.');

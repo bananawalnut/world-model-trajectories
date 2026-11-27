@@ -1,4 +1,4 @@
-import {requireThat,clone,digest,text,isoNow,sha256,canonical} from './hash.mjs';
+import {requireThat,clone,digest,text,isoNow,sha256,canonical,utf8Bytes} from './hash.mjs';
 import {extractClaims,EXTRACTION_POLICY} from './pdf.mjs';
 import {encodeBase64,decodeBase64,formalizeClaims,makeProposal,reviewProposal} from './claims.mjs';
 import {checkProof,validateCurrentProofs,currentProofReceipt} from './proofs.mjs';
@@ -7,7 +7,7 @@ export async function createSubmission({bytes,fileName='paper.pdf',title,authors
   requireThat(Array.isArray(authors) && authors.length>0 && authors.length<=30,'At least one author is required.');authors.forEach(a=>text(a,'Author name',200));
   for(const [label,value] of Object.entries({rfcRef,publicationRef}))if(value!==null)text(value,label,500);
   requireThat(Array.isArray(proofs) && proofs.length<=16,'Limit a submission to 16 proof artifacts.');
-  requireThat(canonical(proofs).length<=18000000,'Submission proof artifacts exceed the byte budget.','resource_limit');
+  requireThat(utf8Bytes(proofs)<=18000000,'Submission proof artifacts exceed the byte budget.','resource_limit');
   const source=new Uint8Array(bytes),document=await client.extract(source,fileName,options);
   requireThat(document.format==='wmt.pdf-document/1',document.message??'PDF extraction failed.',document.stopReason??'extraction_error');
   requireThat(document.sha256===await sha256(source),'Extraction source checksum mismatch.','binding_mismatch');
@@ -17,6 +17,13 @@ export async function createSubmission({bytes,fileName='paper.pdf',title,authors
   return {format:'wmt.paper-submission/1',id:'paper_'+await digest('submission',metadata),...metadata,document,extraction,
     source:{fileName,mediaType:'application/pdf',sha256:document.sha256,base64:encodeBase64(source)},
     proposal:null,review:null,proofs:clone(proofs),proofReceipts:[],createdAt:isoNow()};
+}
+// Recompute the content-addressed paper ID so an edited id/title/authors/refs
+// cannot be attributed to receipts.
+export async function verifySubmissionIdentity(submission){
+  const s=submission??{};
+  const metadata={title:s.title,authors:s.authors,rfcRef:s.rfcRef??null,publicationRef:s.publicationRef??null,documentHash:s.documentHash};
+  requireThat(typeof s.id==='string' && s.document?.sha256===s.documentHash && s.source?.sha256===s.documentHash && s.id==='paper_'+await digest('submission',metadata),'Paper ID does not match its title, authors, references and source.','binding_mismatch');
 }
 export async function formalizeSubmission(submission,options={}) {
   const proposal=options.ir?await makeProposal(submission.extraction,options):await formalizeClaims(submission.extraction,options);

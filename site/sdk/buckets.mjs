@@ -1,6 +1,7 @@
 import {requireThat,clone,digest,canonical,text,isoNow,closed,isObject} from './hash.mjs';
 import {EMPTY_IR,validateIR,mergeIR,LOGIC_PROFILE} from './ir.mjs';
 import {reviewProposal} from './claims.mjs';
+import {verifySubmissionIdentity} from './submissions.mjs';
 import {limitsFor,stopped} from './analysis.mjs';
 import {normalizeExtensionsRequest} from './default-extensions.mjs';
 import {collectiveConflicts} from './reasoning.mjs';
@@ -47,6 +48,7 @@ export async function submitToBucket({bucket,expectedVersion,expectedDigest,acto
   requireThat(expectedVersion===bucket.version && expectedDigest===bucket.digest,'Bucket version changed; reload and check again.','stale_version');
   requireThat(actorId===bucket.owner,'Only the declared bucket owner can append in this local SDK.','owner_mismatch');
   requireThat(submission?.proposal && submission?.review,'Formalization review is required before a bucket operation.','review_required');
+  await verifySubmissionIdentity(submission);
   const review=await reviewProposal(submission.proposal,submission.extraction,{actorId:submission.review.actorId,sourceClaimIds:submission.review.sourceClaimIds});
   requireThat(review.irDigest===submission.review.irDigest && review.proposalDigest===submission.review.proposalDigest && submission.document.sha256===submission.extraction.documentHash,'Review or source binding changed.','binding_mismatch');
   const inputIR=mergeIR(bucket.ir,review.ir),inputDigest=await digest('ir',inputIR),budgets=limitsFor(limits);
@@ -143,7 +145,7 @@ export class BucketRepository {
     requireThat(before.version===expectedVersion && before.digest===expectedDigest,'Bucket changed before extension enumeration.','stale_version');
     requireThat(!!submission!==!!candidateIR,'Supply either a reviewed submission or explicit candidate IR.');
     let incoming,sourceBinding=null;
-    if(submission){requireThat(submission.proposal && submission.review,'Review the formalization first.','review_required');
+    if(submission){requireThat(submission.proposal && submission.review,'Review the formalization first.','review_required');await verifySubmissionIdentity(submission);
       const review=await reviewProposal(submission.proposal,submission.extraction,{actorId:submission.review.actorId,sourceClaimIds:submission.review.sourceClaimIds});
       requireThat(review.irDigest===submission.review.irDigest && review.proposalDigest===submission.review.proposalDigest && submission.document.sha256===submission.extraction.documentHash,'Source/review binding mismatch.','binding_mismatch');
       incoming=review.ir;sourceBinding={submissionId:submission.id,documentHash:submission.document.sha256,proposalDigest:submission.proposal.digest,reviewDigest:await digest('review',submission.review)};

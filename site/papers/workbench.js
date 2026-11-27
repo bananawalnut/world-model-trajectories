@@ -8,7 +8,7 @@ import {mountCandidateReview,restoreCandidateFeedback} from './candidate-review.
 import {renderMathText} from './math-text.mjs';
 import {createWorkerClient,BucketRepository,createSubmission,formalizeSubmission,reviewSubmission,restoreSubmission,
   controlledParser,DEMO_VOCABULARY,EMPTY_IR,mergeIR,formalizerPrompt,makeEntailmentProof,validateProof,verifySubmissionProofs,
-  compareBuckets,exportSidecar,requireThat,clone,KERNEL_PROOF_KIND,currentProofReceipt,validateCurrentProofs,attachCheckedProof,canonical} from '../sdk/index.mjs';
+  compareBuckets,exportSidecar,requireThat,clone,KERNEL_PROOF_KIND,currentProofReceipt,validateCurrentProofs,attachCheckedProof,archiveEvidence,canonical} from '../sdk/index.mjs';
 import {mountCoherenceView,mountTrajectoryView} from './coherence-view.mjs';
 import {WORKSPACE_MAX_BYTES,serializeWorkspace,parseWorkspace,installedExtractionOptions,rememberRestoredSubmission} from './workspace.mjs';
 
@@ -178,16 +178,21 @@ $('confirm-paper-review').onclick=()=>task('Recording your confirmation of the s
 $('build-paper-prompt').onclick=()=>{
   const candidate=paper?.extraction.claims.find(c=>c.id===$('prompt-candidate').value);if(candidate)$('paper-model-prompt').value=formalizerPrompt(candidate,paper.proposal?.ir??activeBucket()?.ir??EMPTY_IR);
 };
+// Like every other proof replacement: archive checked evidence before clearing receipts.
+async function replaceProofs(proofs){
+  const evidenceHistory=await archiveEvidence(paper);
+  paper={...paper,proofs,proofReceipts:[],evidenceHistory};delete paper.restoredEvidence;renderProofs();
+}
 $('build-entailment').onclick=()=>task('Binding computational evidence to the exact PDF and reviewed formulas…',async()=>{
   const targetClaimId=$('proof-target').value,premiseClaimIds=[...$('proof-premises').selectedOptions].map(o=>o.value).filter(id=>id!==targetClaimId);
   const proof=await makeEntailmentProof(paper,{id:'proof:'+crypto.randomUUID(),targetClaimId,premiseClaimIds});
-  const proofs=[...paper.proofs,proof];await validateCurrentProofs(proofs);paper.proofs=proofs;paper.proofReceipts=[];renderProofs();
+  const proofs=[...paper.proofs,proof];await validateCurrentProofs(proofs);await replaceProofs(proofs);
 });
 $('proof-file').onchange=()=>task('Attaching proof artifacts without running submitted code…',async()=>{
   requireThat(paper,'Load a paper first.');const file=$('proof-file').files[0];requireThat(file && file.size<=18000000,'Choose a proof sidecar JSON below 18 MB.');
   const value=JSON.parse(await file.text()),proofs=Array.isArray(value)?value:value.submission?.proofs??value.proofs??[value];
   await validateCurrentProofs(proofs);
-  requireThat(new Set(proofs.map(p=>p.id)).size===proofs.length,'Duplicate proof IDs.');paper.proofs=proofs;paper.proofReceipts=[];renderProofs();
+  requireThat(new Set(proofs.map(p=>p.id)).size===proofs.length,'Duplicate proof IDs.');await replaceProofs(proofs);
 });
 $('check-paper-proofs').onclick=()=>task('Running installed checkers on the exact bound inputs…',async signal=>{paper=await verifySubmissionProofs(paper,client,{signal,...(paper.proofs.some(p=>p.kind===KERNEL_PROOF_KIND)?{verifiers:await paperKernelVerifiers()}:{})});renderProofs();});
 $('submit-to-bucket').onclick=()=>task('Checking the full combined claim set and enumerating coherent positions…',async signal=>{

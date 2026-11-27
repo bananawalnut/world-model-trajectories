@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {readFile} from 'node:fs/promises';
 import {createNodeClient} from './node.mjs';
 import {BucketRepository,createSubmission,formalizeSubmission,reviewSubmission,verifySubmissionProofs,
-  analyzeSubmissionDefaults,controlledParser,validateProof,decodeBase64,exportSidecar,closed,requireThat,digest,clone} from './index.mjs';
+  analyzeSubmissionDefaults,controlledParser,validateProof,validateCurrentProofShape,decodeBase64,exportSidecar,closed,requireThat,digest,clone} from './index.mjs';
 
 const errors={not_found:404,stale_version:409,revision_conflict:409,owner_mismatch:403,resource_limit:413,busy:503};
 function json(response,status,value) {
@@ -97,6 +97,7 @@ export function createSidecarServer({client=createNodeClient(),repository=new Bu
         } else if(action==='proofs') {
           closed(input,['expectedRevision','proofs'],'proof attachment request');requireThat(Array.isArray(input.proofs) && input.proofs.length<=16,'Limit proof artifacts to 16.');
           const ids=new Set();for(const proof of input.proofs){await validateProof(proof);requireThat(!ids.has(proof.id),'Proof IDs must be unique.');ids.add(proof.id);}
+          validateCurrentProofShape(input.proofs);
           next={...before,proofs:clone(input.proofs),proofReceipts:[]};
         } else if(action==='proofs/check') {
           closed(input,['expectedRevision','limits'],'proof check request');next=await verifySubmissionProofs(before,client,{...options,limits:input.limits??{},verifiers});
