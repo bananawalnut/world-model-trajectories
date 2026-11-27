@@ -47,7 +47,7 @@ test('extension receipts become separately checked immutable bucket forks; paren
  const strict=await repo.create({id:'strict',name:'Fixed assumptions',owner:'me',ir:{...input,claims:[input.claims[5]]}});await assert.rejects(()=>repo.enumerateDefaults('strict',{...opts,expectedDigest:strict.digest}),/Existing bucket assumptions remain strict/);
 });
 test('exhaustive subset/fixed-point oracle agrees with the search, including a three-way default conflict',async()=>{
- const {default:init,WmtEngine}=await import('../runtime/wmt_core.js'),{init:initZ3}=await import('z3-solver'),{lowLevelEvaluator,prepareGroundDefaults}=await import('../index.mjs');await init({module_or_path:await readFile(new URL('../runtime/wmt_core_bg.wasm',import.meta.url))});const z=await initZ3(),evaluate=lowLevelEvaluator(z.Z3);
+ const {default:init,WmtEngine}=await import('../runtime/wmt_core.js'),{init:initZ3}=await import('z3-solver'),{lowLevelEvaluator,prepareGroundDefaults}=await import('../index.mjs');await init({module_or_path:await readFile(new URL('../runtime/wmt_core_bg.wasm',import.meta.url))});const z=await initZ3(),evaluate=lowLevelEvaluator(z.Z3,z.em);
  async function query(ir,formula){const e=new WmtEngine(),empty=!ir.claims.length;const value=empty?{...clone(ir),claims:[{id:'temp',source:'Temporary initializer',formula:{op:'eq',a:{t:'int',v:0},b:{t:'int',v:0}}}]}:ir;try{assert(JSON.parse(e.ingest(JSON.stringify(value))).ok);if(empty)e.remove('temp');return (await evaluate(formula?e.smt_entails_json(JSON.stringify(formula)):e.smt_check())).split('\n')[0];}finally{e.free();}}
  const theories=[
   {ir:props({p:atom('P'),q:atom('Q'),r:atom('R'),constraint:not({op:'and',xs:[atom('P'),atom('Q'),atom('R')]})}),ids:['p','q','r']},

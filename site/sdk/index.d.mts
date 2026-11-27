@@ -95,7 +95,7 @@ export function stopped(reason:string,message?:string):StoppedAnalysis;
 export function checkedSolverReply(value:unknown):string;
 export function createWorkerClient(spawn:()=>unknown):WorkerClient;
 export function createAnalysisRunner(options:{createEngine:()=>unknown;evaluate:(script:string)=>Promise<string>;runtime:RuntimeManifest}):{analyze(ir:WmtIR,limits?:Partial<Limits>):Promise<Analysis>;entailment(ir:WmtIR,evidence:EntailmentEvidence,limits?:Partial<Limits>):Promise<ProofResult>;witness(ir:WmtIR,evidence:WitnessEvidence,limits?:Partial<Limits>):Promise<WitnessAnalysis>;defeasible(ir:WmtIR,request:DefaultsRequest,limits?:Partial<Limits>):Promise<DefaultsAnalysis>;consistency(ir:WmtIR,limits?:Partial<Limits>):Promise<ConsistencyResult>;extensions(ir:WmtIR,request:ExtensionsRequest,limits?:Partial<Limits>):Promise<ExtensionsAnalysis>};
-export function lowLevelEvaluator(z3:unknown):(script:string)=>Promise<string>;
+export function lowLevelEvaluator(z3:unknown,em?:unknown):(script:string)=>Promise<string>;
 export function renderIR(createEngine:()=>unknown,ir:WmtIR):{claims:RenderedClaim[];[key:string]:unknown};
 export function extractPdf(bytes:ArrayBuffer|Uint8Array,options?:{pdfjs?:unknown;worker?:unknown;standardFontDataUrl?:string;fileName?:string;maxBytes?:number;maxPages?:number;maxText?:number}):Promise<PdfDocument>;
 export function extractClaims(document:PdfDocument,options?:{maxCandidates?:number;policy?:string;selectCandidates?:(document:PdfDocument)=>Promise<ClaimSpan[]>}):Promise<Extraction>;

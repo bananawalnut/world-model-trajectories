@@ -24,7 +24,7 @@ their digests.
 
 Local validation on 2026-11-26 (macOS arm64 / Node 26.8.2):
 
-- **63 SDK/API tests**, **17 model/artifact tests**, and TypeScript checks passed.
+- **65 SDK/API tests**, **17 model/artifact tests**, and TypeScript checks passed.
 - All **eight browser suites** passed, including successive kernels, v1/v2/v3
   ancestry, review edits, workspace switching and restore without live authority.
 - An independently packed/installed SDK passed real PDF extraction, chained
@@ -34,9 +34,19 @@ Local validation on 2026-11-26 (macOS arm64 / Node 26.8.2):
 - `git diff --check` passed. Runtime adapter checksums were regenerated; compiler,
   solver and OCaml runtime binaries are unchanged.
 
-One final local browser attempt stopped safely when Z3 could not create a thread
-(resource temporarily unavailable); an isolated rerun passed. Remote CI for this
-new commit is tracked in the draft PR; the older results below describe the
+One local browser attempt stopped safely when Z3 could not create a thread
+(resource temporarily unavailable); an isolated rerun passed. CI at `111726f`
+then failed at initial bucket creation and, on retry, at a walkthrough solve with
+an unknown SMT constant. Inspection of Z3 4.16's wrapper found an input-lifetime
+bug: the asynchronous native call retains the character pointer after the JS
+wrapper restores its temporary stack. The SDK's browser and Node workers now
+keep UTF-8 input on the heap until settlement, with delayed/rejected-call and
+real Unicode SAT/UNSAT regressions. The full 65-test suite, packaged consumer,
+and all five affected browser suites passed after this fix; the other three
+browser suites had passed and do not use the changed worker.
+
+The solver binary, replay policy and solver limits are unchanged. Remote CI for
+the follow-up is tracked in the draft PR; the older results below describe the
 November 5 checkpoint.
 
 ## What is complete in this checkpoint

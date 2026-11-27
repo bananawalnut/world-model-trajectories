@@ -92,10 +92,21 @@ export function renderIR(createEngine,ir) {
   } finally {engine.free?.();}
 }
 
-export function lowLevelEvaluator(Z3) {
+export function lowLevelEvaluator(Z3,em) {
   return async script=>{
     const config=Z3.mk_config(),context=Z3.mk_context(config);
-    try{return await Z3.eval_smtlib2_string(context,script);}
-    finally{Z3.del_context(context);Z3.del_config(config);}
+    let pointer=0;
+    try{
+      if(!em)return await Z3.eval_smtlib2_string(context,script);
+      // Z3 4.16's async wrapper captures a char pointer. Its JS string ccall
+      // restores the temporary stack before that thread finishes reading it.
+      // Own the UTF-8 bytes on the heap until the asynchronous reply settles.
+      const bytes=new TextEncoder().encode(script+'\0');
+      pointer=em._malloc(bytes.length);
+      requireThat(pointer,'Could not allocate SMT input.','resource_limit');
+      em.HEAPU8.set(bytes,pointer);
+      return await em.async_call(em._async_Z3_eval_smtlib2_string,context,pointer);
+    }
+    finally{if(pointer)em._free(pointer);Z3.del_context(context);Z3.del_config(config);}
   };
 }

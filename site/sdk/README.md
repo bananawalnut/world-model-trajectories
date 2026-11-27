@@ -1020,3 +1020,15 @@ The .3 greedy profile and stored strict records continue to load. New APIs,
 workspace/sidecar receipt fields and bucket consistency evidence are additive.
 The intended admission change is that a completed direct SAT/UNSAT check stays
 authoritative even when optional enumeration is skipped or incomplete.
+
+### Z3 input lifetime
+
+The SDK's Node and browser workers pass both `Z3` and `em` from the pinned
+runtime to `lowLevelEvaluator(Z3, em)`. This keeps UTF-8 SMT input on the heap
+until the asynchronous solve settles, including failure cleanup. The 4.16
+JavaScript string wrapper uses temporary stack storage while the native
+[asynchronous wrapper](https://github.com/Z3Prover/z3/blob/z3-4.16.0/src/api/js/scripts/make-cc-wrapper.ts)
+retains a pointer across threads. Custom hosts using this runtime should also
+supply `em`; the one-argument form remains compatible with other adapters and
+delegates input-lifetime management to their `eval_smtlib2_string` implementation.
+No solver binary, timeout, logic, or admission policy changes are required.

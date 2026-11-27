@@ -24,7 +24,7 @@ self.onmessage=async({data:{action,payload,limits}})=>{
         import('../sdk/runtime/wmt_core.js'),import('../vendor/z3/z3-solver.bundle.mjs'),import('../sdk/analysis.mjs'),
         fetch('../sdk/runtime/manifest.json',{credentials:'omit'}).then(r=>{if(!r.ok)throw new Error('SDK runtime manifest unavailable.');return r.json();})]);
       await init();const z=await(z3Module.init||z3Module.default?.init)();
-      const runner=createAnalysisRunner({createEngine:()=>new WmtEngine(),evaluate:lowLevelEvaluator(z.Z3),runtime});
+      const runner=createAnalysisRunner({createEngine:()=>new WmtEngine(),evaluate:lowLevelEvaluator(z.Z3,z.em),runtime});
       if(action==='consistency')value=await runner.consistency(payload.ir,limits);
       else if(action==='extensions')value=await runner.extensions(payload.ir,payload.request,limits);
       else if(action==='analyze')value=await runner.analyze(payload.ir,limits);

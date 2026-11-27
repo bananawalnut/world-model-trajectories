@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Keep SMT input alive through asynchronous Z3 calls in both SDK workers; cover delayed completion, failure cleanup and repeated Unicode SAT/UNSAT calls.
+
 - Preserve earlier computational artifacts and receipts in bounded, revision-bound submission evidence history when adding kernel observations. Restore keeps historical evidence inspectable while clearing live review/check authority; the current replay policy is unchanged.
 - Capture checked kernel sidecars at admission with the relevant bucket ancestors, so later appends or workspace switches cannot remove their before/after snapshots.
 
