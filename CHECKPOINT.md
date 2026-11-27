@@ -1,9 +1,43 @@
 # Paper review SDK and executable kernel checkpoint
 
-Status reviewed on **2026-11-05**. This branch checkpoints the reusable paper
+Status reviewed on **2026-11-26**. This branch checkpoints the reusable paper
 review implementation and its paper-kernel integration. The SDK is
 `@wmt/paper-sdk@0.1.0-experimental.6`. It is an experimental source/package
 checkpoint, not an npm publication or a journal acceptance/release gate.
+
+## November 26 provenance fixes
+
+Successive paper kernels now preserve earlier artifacts and receipts in optional,
+flat `evidenceHistory` entries with their original proposal/review bindings. Entries
+are validated, deduplicated by digest and bounded to 32 entries / 18 MB. History
+is shown separately from current proof results; old submissions without the field
+remain readable. Restore retains saved evidence but clears live review/check
+authority and never automatically executes imported code. The replay policy is
+unchanged: admission replays the new computation, then checks the entire bucket.
+
+The checked-kernel sidecar is captured at admission with the relevant available
+before/after snapshots and ancestry. It excludes unrelated buckets and later heads
+and remains unchanged after review edits or workspace switches. Generic exports
+still permit partial history and external parent references. Relevant ancestor
+snapshots can contain claims from other papers; their exact contents preserve
+their digests.
+
+Local validation on 2026-11-26 (macOS arm64 / Node 26.8.2):
+
+- **63 SDK/API tests**, **17 model/artifact tests**, and TypeScript checks passed.
+- All **eight browser suites** passed, including successive kernels, v1/v2/v3
+  ancestry, review edits, workspace switching and restore without live authority.
+- An independently packed/installed SDK passed real PDF extraction, chained
+  kernel replay/admission, full ancestry export and historical-evidence restore.
+- OpenAPI and pinned Castalia projections accept the additive history field
+  without changing the closed publication projection.
+- `git diff --check` passed. Runtime adapter checksums were regenerated; compiler,
+  solver and OCaml runtime binaries are unchanged.
+
+One final local browser attempt stopped safely when Z3 could not create a thread
+(resource temporarily unavailable); an isolated rerun passed. Remote CI for this
+new commit is tracked in the draft PR; the older results below describe the
+November 5 checkpoint.
 
 ## What is complete in this checkpoint
 

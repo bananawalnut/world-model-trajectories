@@ -65,6 +65,12 @@ async function kernelConsumer(paper:Submission,executor:KernelExecutor,kernel:Ke
  const draft=await reviewKernelObservation(await prepareKernelObservation(paper,request,run,{ir,sourceClaimId}),{actorId:'me'});
  const b=await repo.create({id:'kernel',name:'Kernel',owner:'me'});
  const result=await submitKernelObservation({draft,repository:repo,bucketId:b.id,expectedVersion:1,expectedDigest:b.digest,actorId:'me',idempotencyKey:'kernel-example',executors});
+ for(const historical of result.submission.evidenceHistory??[]){
+  const format:'wmt.evidence-history-entry/1'=historical.format;
+  historical.proofs.forEach(proof=>proof.binding?.irDigest.toUpperCase());
+  historical.proofReceipts.forEach(receipt=>receipt.proofDigest.toUpperCase());
+  void format;
+ }
  const verifiers=new Map([[KERNEL_PROOF_KIND,createKernelVerifier({executors})]]);
  createSidecarServer({client,verifiers});return result;
 }

@@ -15,9 +15,10 @@ export async function paperKernelVerifiers(){return new Map([[KERNEL_PROOF_KIND,
 export function mountPaperKernels(root,{getSubmission,getBucket,getActorId,repository,task,onResult,state={}}){
  const paper=getSubmission(),key=paper?.document.sha256+':'+paper?.proposal?.digest+':'+paper?.review?.irDigest;
  if(state.key!==key){
-  if(paper?.review&&state.last?.submission.proposal.digest===paper.proposal?.digest&&state.last?.submission.review.irDigest===paper.review.irDigest){state.key=key;state.completed=true;state.notice='Kernel result reviewed and freshly reproduced. The checked bucket result is shown below.';}
+  if(paper?.review&&state.last?.submission.proposal.digest===paper.proposal?.digest&&state.last?.submission.review?.irDigest===paper.review.irDigest){state.key=key;state.completed=true;state.notice='Kernel result reviewed and freshly reproduced. The checked bucket result is shown below.';}
   else {const last=state.last;for(const k of Object.keys(state))delete state[k];Object.assign(state,{key,last,source:exampleKernelSource,inputs:'{\n  "measured": 100,\n  "minimum": 80\n}',id:'local:score-check',revision:'1',libraries:[],claimId:paper?.review?.ir.claims.at(-1)?.id});}
  }
+ if(paper?.review&&!paper.review.ir.claims.some(c=>c.id===state.claimId))state.claimId=paper.review.ir.claims.at(-1)?.id;
  const invalidate=()=>{state.request=null;state.run=null;state.draft=null;state.reviewed=null;state.completed=false;state.ack=false;state.notice='Code, inputs or selected claim changed. Run and review again.';};
  const q=selector=>root.querySelector(selector);
  const operate=(label,fn)=>task(label,async signal=>{state.busy=true;render();try{await fn(signal);}finally{state.busy=false;render();}});
@@ -51,10 +52,10 @@ export function mountPaperKernels(root,{getSubmission,getBucket,getActorId,repos
    code.oninput=e=>{state.observation=e.target.value;state.reviewed=null;state.completed=false;state.ack=false;q('[data-kernel-ack]').checked=false;q('[data-kernel-review]').disabled=true;q('[data-kernel-admit]').disabled=true;q('[data-kernel-review-status]').textContent='Formal code changed; review again.';math();};
    q('[data-kernel-ack]').onchange=e=>{state.ack=e.target.checked;q('[data-kernel-review]').disabled=!state.ack;};
    q('[data-kernel-review]').onclick=()=>operate('Recording the exact kernel observation review…',async()=>{if(!state.ack)throw Error('Inspect and acknowledge this result first.');const sourceClaimId=state.base.proposal.mappings.find(m=>m.formalClaimIds.includes(state.claimId)).sourceClaimId;state.draft=await prepareKernelObservation(state.base,state.request,state.run,{ir:JSON.parse(state.observation),sourceClaimId});state.reviewed=await reviewKernelObservation(state.draft,{actorId:getActorId()});state.notice='Observation review recorded. Admission will run the kernel again.';});
-   q('[data-kernel-admit]').onclick=()=>operate('Reproducing the kernel result and checking the complete bucket…',async signal=>{const bucket=getBucket();if(!state.reviewed||!bucket)throw Error('Review the observation and choose a bucket.');const result=await submitKernelObservation({draft:state.reviewed,repository,bucketId:bucket.id,expectedVersion:bucket.version,expectedDigest:bucket.digest,actorId:getActorId(),idempotencyKey:crypto.randomUUID(),executors:await executors(),signal});state.last=result;await onResult(result,signal);});
+   q('[data-kernel-admit]').onclick=()=>operate('Reproducing the kernel result and checking the complete bucket…',async signal=>{const bucket=getBucket();if(!state.reviewed||!bucket)throw Error('Review the observation and choose a bucket.');const result=await submitKernelObservation({draft:state.reviewed,repository,bucketId:bucket.id,expectedVersion:bucket.version,expectedDigest:bucket.digest,actorId:getActorId(),idempotencyKey:crypto.randomUUID(),executors:await executors(),signal});state.last={...result,sidecar:structuredClone(exportSidecar(result.submission,{bucketReceipts:[result.receipt],buckets:repository.export().versions}))};await onResult(result,signal);});
    q('[data-kernel-download]').onclick=()=>save({format:'wmt.paper-kernel-export/1',request:state.request,run:state.run,observation:state.reviewed??state.draft});
   }
-  q('[data-kernel-sidecar]')?.addEventListener('click',()=>save(exportSidecar(state.last.submission,{bucketReceipts:[state.last.receipt],buckets:[state.last.bucket]})));
+  q('[data-kernel-sidecar]')?.addEventListener('click',()=>save(state.last.sidecar));
   if(state.busy)root.querySelectorAll('button,input,select,textarea').forEach(e=>e.disabled=true);
  }
  render();

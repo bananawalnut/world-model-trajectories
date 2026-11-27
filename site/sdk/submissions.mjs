@@ -2,6 +2,7 @@ import {requireThat,clone,digest,text,isoNow,sha256,canonical} from './hash.mjs'
 import {extractClaims} from './pdf.mjs';
 import {encodeBase64,decodeBase64,formalizeClaims,makeProposal,reviewProposal} from './claims.mjs';
 import {checkProof,validateProof} from './proofs.mjs';
+import {archiveEvidence,validateEvidenceHistory} from './evidence-history.mjs';
 export async function createSubmission({bytes,fileName='paper.pdf',title,authors,rfcRef=null,publicationRef=null,proofs=[]},client,options={}) {
   requireThat(Array.isArray(authors) && authors.length>0 && authors.length<=30,'At least one author is required.');authors.forEach(a=>text(a,'Author name',200));
   for(const [label,value] of Object.entries({rfcRef,publicationRef}))if(value!==null)text(value,label,500);
@@ -38,5 +39,9 @@ export async function restoreSubmission(saved,client,options={}) {
     authors:saved.authors,rfcRef:saved.rfcRef,publicationRef:saved.publicationRef,proofs:saved.proofs},client,options);
   requireThat(fresh.id===saved.id && fresh.document.sha256===saved.source.sha256,'Saved paper source/metadata checksum mismatch.');
   if(saved.proposal)fresh=await formalizeSubmission(fresh,saved.proposal);
+  // Preserve saved verdicts as history, never as fresh authorization. Validate
+  // against the re-extracted source without invoking an installed executor.
+  const historical={...saved,document:fresh.document,extraction:fresh.extraction};
+  fresh.evidenceHistory=saved.proofReceipts.length?await archiveEvidence(historical):await validateEvidenceHistory(historical);
   return fresh; // Re-extracted, with no current review or proof-check verdict.
 }

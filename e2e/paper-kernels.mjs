@@ -12,7 +12,9 @@ try{
  assert(await page.locator('[data-kernel-run]').isDisabled());
  await click('#load-kernel-paper');assert.equal(await page.locator('[data-review-source]:enabled').count(),1);
  await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
- await page.locator('summary').filter({hasText:'Create a named bucket'}).click();await click('#create-bucket');
+ await page.locator('summary').filter({hasText:'Create a named bucket'}).click();
+ await page.fill('#new-bucket-name','Unrelated bucket');await click('#create-bucket');
+ await page.fill('#new-bucket-name','Kernel walkthrough');await click('#create-bucket');
  await click('[data-kernel-run]');assert.match(await page.locator('[data-kernel-run-status]').textContent(),/executed.*true/);
  assert(await page.locator('[data-kernel-admit]').isDisabled());
  await page.locator('[data-kernel-ack]').check();await click('[data-kernel-review]');assert.match(await page.locator('[data-kernel-review-status]').textContent(),/Reviewed by person:me/);
@@ -23,10 +25,42 @@ try{
  const sidecar=JSON.parse(await readFile(await download.path(),'utf8'));
  assert.equal(sidecar.submission.proofReceipts[0].result.status,'checked');assert.equal(sidecar.submission.proofReceipts[0].result.run.result.output,true);
  assert.equal(sidecar.submission.proofs[0].evidence.request.kernel.source.includes('let run'),true);
+ assert.deepEqual(sidecar.buckets.map(b=>b.version),[1,2]);
+ assert(sidecar.buckets.every(b=>b.id===receipt.after.id));
+ assert.equal(sidecar.buckets[0].digest,receipt.before.digest);
+ assert.equal(sidecar.buckets[1].parent.digest,sidecar.buckets[0].digest);
  if(process.env.PAPER_ARTIFACTS){await mkdir(process.env.PAPER_ARTIFACTS,{recursive:true});await page.locator('#paper-kernel-panel').screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-kernels-admitted.png',style:'.nav { visibility:hidden !important; }'});}
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth,null,{timeout:5000});
  if(process.env.PAPER_ARTIFACTS)await page.locator('#paper-kernel-panel').screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-kernels-mobile.png',style:'.nav { visibility:hidden !important; }'});
  await page.setViewportSize({width:1440,height:1100});
+ // A second computation preserves the first artifact, but only the newest
+ // execution is a live proof of the current reviewed submission.
+ await page.locator('[data-kernel-revision]').fill('2');
+ await click('[data-kernel-run]');await page.locator('[data-kernel-ack]').check();await click('[data-kernel-review]');await click('[data-kernel-admit]');
+ assert.match(await page.locator('[data-kernel-last]').textContent(),/inserted.*v2 → v3/);
+ const [secondFile]=await Promise.all([page.waitForEvent('download'),page.click('[data-kernel-sidecar]')]);
+ const second=JSON.parse(await readFile(await secondFile.path(),'utf8'));
+ assert.deepEqual(second.buckets.map(b=>b.version),[1,2,3]);
+ assert.deepEqual(second.submission.evidenceHistory[0].proofs,sidecar.submission.proofs);
+ assert.deepEqual(second.submission.evidenceHistory[0].proofReceipts,sidecar.submission.proofReceipts);
+ assert.equal(second.submission.proofs.length,1);
+ assert.match(await page.locator('[data-evidence-history]').textContent(),/Checked on an earlier revision/);
+ await page.locator('[data-review-source]:enabled').uncheck();
+ await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
+ // Switching repositories must not alter the last admission's download.
+ const empty={format:'wmt.paper-workspace/1',bucketWorkspace:{format:'wmt.bucket-workspace/1',heads:[],versions:[],receipts:[]},submission:null};
+ await page.setInputFiles('#workspace-file',{name:'empty-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(empty))});await idle();
+ const [afterSwitchFile]=await Promise.all([page.waitForEvent('download'),page.click('[data-kernel-sidecar]')]);
+ assert.deepEqual(JSON.parse(await readFile(await afterSwitchFile.path(),'utf8')),second);
+ const restored={format:'wmt.paper-workspace/1',bucketWorkspace:{format:'wmt.bucket-workspace/1',heads:[second.bucketReceipts[0].after],versions:second.buckets,receipts:second.bucketReceipts},submission:second.submission};
+ await page.setInputFiles('#workspace-file',{name:'kernel-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(restored))});await idle();
+ assert.match(await page.locator('#paper-review-status').textContent(),/No confirmed/);
+ assert.match(await page.locator('#paper-proofs [data-proof-id]').textContent(),/attached, not checked/);
+ assert.equal(await page.locator('[data-kernel-run-status]').count(),0);
+ assert.match(await page.locator('[data-evidence-history]').textContent(),/Historical records/);
+ await page.locator('[data-review-source]:enabled').check();await click('#confirm-paper-review');
+ if(process.env.PAPER_ARTIFACTS)await page.locator('#paper-proofs').screenshot({path:process.env.PAPER_ARTIFACTS+'/paper-kernel-history.png'});
+ console.log('PASS two kernels retain original evidence, v1/v2/v3 ancestry, unrelated-bucket exclusion, stable download after workspace switch and restore without live authority');
  const imported={kernel:sidecar.submission.proofs[0].evidence.request.kernel,inputs:sidecar.submission.proofs[0].evidence.request.inputs};
  await page.setInputFiles('[data-kernel-import]',{name:'my-kernel.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});await idle();
  assert.equal(await page.locator('[data-kernel-run-status]').count(),0);assert.match(await page.locator('[data-kernel-notice]').textContent(),/No code has run/);
@@ -41,7 +75,7 @@ try{
  await page.locator('[data-kernel-code]').fill('let run = syntax error ;;;');await click('[data-kernel-run]');assert.match(await page.locator('[data-kernel-run-status]').textContent(),/error/);assert.equal(await page.locator('[data-kernel-admit]').count(),0);
  await page.locator('[data-kernel-code]').fill('let run (_:Wmt_Paper_Kernel.json) : Wmt_Paper_Kernel.json = while true do () done; Bool true;;');
  await page.click('[data-kernel-run]');await page.waitForFunction(()=>!document.querySelector('#cancel-paper-operation').disabled);await page.click('#cancel-paper-operation');await idle();
- assert.match(await page.locator('[data-kernel-run-status]').textContent(),/cancelled/);assert.equal(await page.locator('#bucket-summary [data-version]').getAttribute('data-version'),'2');
+ assert.match(await page.locator('[data-kernel-run-status]').textContent(),/cancelled/);assert.equal(await page.locator('#bucket-summary [data-version]').getAttribute('data-version'),'3');
  const [file]=await Promise.all([page.waitForEvent('download'),page.click('[data-kernel-sidecar]')]);
  const prior=JSON.parse(await readFile(await file.path(),'utf8'));assert.equal(prior.submission.proofReceipts[0].result.status,'checked');
  const runtimeChecks=await page.evaluate(async()=>{

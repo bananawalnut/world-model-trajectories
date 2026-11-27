@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve earlier computational artifacts and receipts in bounded, revision-bound submission evidence history when adding kernel observations. Restore keeps historical evidence inspectable while clearing live review/check authority; the current replay policy is unchanged.
+- Capture checked kernel sidecars at admission with the relevant bucket ancestors, so later appends or workspace switches cannot remove their before/after snapshots.
+
 ### Added
 
 - A seven-step PDF-to-buckets walkthrough with a real rendered two-page paper, source highlights, author-role annotations, typed formula/primitive inspection, ambiguity experiments, lemma/theorem checks, missing-premise diagnostics, real RFC/personal bucket formation, coherent forks, and exports that restore in the main workbench.

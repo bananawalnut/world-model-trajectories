@@ -390,11 +390,21 @@
         "summary": "Download source, proof artifacts and exact bucket evidence; not published",
         "responses": {
           "200": {
-            "description": "Versioned SDK JSON result",
+            "description": "Paper source, current artifacts, optional historical evidence and related available bucket ancestry; historical receipts do not authorize admission.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "evidenceHistory": {
+                          "$ref": "#/components/schemas/EvidenceHistory"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -2005,6 +2015,66 @@
           "expectedDigest": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      },
+      "EvidenceHistory": {
+        "type": "array",
+        "maxItems": 32,
+        "description": "Optional historical evidence on a submission; absent means empty. At most 18 MB UTF-8 serialized JSON. Original self-attributed receipts are retained for inspection, never current verification authority. Restore validates bindings, archives saved live receipts and clears live review/check status without executing code.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "id",
+            "documentHash",
+            "proposal",
+            "review",
+            "proofs",
+            "proofReceipts"
+          ],
+          "properties": {
+            "format": {
+              "const": "wmt.evidence-history-entry/1"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^evidence_[0-9a-f]{64}$"
+            },
+            "documentHash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "proposal": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Original formalization snapshot with its digest and source mappings."
+            },
+            "review": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Original review with its exact IR and digest."
+            },
+            "proofs": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/components/schemas/Proof"
+              }
+            },
+            "proofReceipts": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object"
+              },
+              "description": "Original digest-bound receipts; checked is historical, not a new replay."
+            }
           }
         }
       }

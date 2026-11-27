@@ -3,6 +3,7 @@ import {validateIR,mergeIR} from './ir.mjs';
 import {makeProposal,reviewProposal} from './claims.mjs';
 import {reviewSubmission,verifySubmissionProofs} from './submissions.mjs';
 import {validateProof} from './proofs.mjs';
+import {archiveEvidence} from './evidence-history.mjs';
 
 export const KERNEL_PROOF_KIND='wmt.kernel-execution/1';
 const boundary='Reproduced computation over exact code, inputs and paper claims. The output-to-formula mapping is a local interpretation, not a proof of the kernel, empirical truth or author endorsement.';
@@ -87,7 +88,7 @@ export async function prepareKernelObservation(submission,request,run,{ir,source
  const mappings=base.proposal.mappings.map(m=>({sourceClaimId:m.sourceClaimId,formalClaimIds:m.formalClaimIds.filter(id=>keep.has(id))})).filter(m=>m.formalClaimIds.length);
  mappings.find(m=>m.sourceClaimId===sourceClaimId).formalClaimIds.push(...ir.claims.map(c=>c.id));
  const proposal=await makeProposal(base.extraction,{ir:combined,mappings,unsupported:base.proposal.unsupported,parserId:'wmt.reviewed-kernel-observation/1'});
- const next={...clone(base),proposal,review:null,proofs:[],proofReceipts:[]};
+ const next={...clone(base),proposal,review:null,proofs:[],proofReceipts:[],evidenceHistory:await archiveEvidence(base)};
  // The snapshot is part of the artifact; no hidden callback decides semantics.
  return sealed('wmt.kernel-observation/1',{base,request:clone(request),run:clone(run),observationIR:clone(ir),sourceClaimId,submission:next,boundary});
 }

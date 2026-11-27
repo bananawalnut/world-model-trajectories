@@ -279,7 +279,7 @@ execution is exported separately from `@wmt/paper-sdk/kernels/browser`:
 ```js
 import {
   createKernelRequest, runPaperKernel, kernelObservationIR,
-  prepareKernelObservation, reviewKernelObservation, submitKernelObservation
+  prepareKernelObservation, reviewKernelObservation, submitKernelObservation, exportSidecar
 } from '@wmt/paper-sdk';
 import {createBrowserOCamlExecutor} from '@wmt/paper-sdk/kernels/browser';
 
@@ -321,7 +321,11 @@ const result = await submitKernelObservation({
   actorId, idempotencyKey: crypto.randomUUID(), executors, signal
 });
 // result.submission carries the artifact and the fresh execution receipt.
-// Export it with result.receipt and result.bucket through exportSidecar().
+// Capture the exact admission with its available ancestors now, so later
+// appends or workspace switches cannot change this download.
+const sidecar = structuredClone(exportSidecar(result.submission, {
+  bucketReceipts: [result.receipt], buckets: repository.export().versions
+}));
 ```
 
 The OCaml interface is `run : Wmt_Paper_Kernel.json -> Wmt_Paper_Kernel.json`.
@@ -359,7 +363,37 @@ reviews that interpretation. Observations are new assumptions with an explicit
 source mapping; their source text should identify them as computed observations.
 The derived submission contains only the previously reviewed claims plus these
 new observations. Other paper candidates remain outside it. Existing proofs
-remain in the original base snapshot; their bindings are not silently retargeted.
+are preserved in the derived submission's optional `evidenceHistory`; their
+bindings are not silently retargeted. Existing submissions without this field
+remain readable. Each `wmt.evidence-history-entry/1` contains its document hash,
+original proposal/review, proof artifacts and proof receipts, with a digest-based
+ID. Entries are flat: no nested submissions, history arrays, or duplicated PDFs.
+The SDK validates original proposal/review and artifact/receipt bindings, deduplicates
+identical entries by digest (not display proof ID), and rejects more than 32
+entries or 18 MB of UTF-8 serialized history instead of silently pruning evidence.
+These integrity checks do not authenticate the original reviewer or checker.
+
+Historical evidence is inspectable as **Checked on an earlier revision** (or its
+original failed/unsupported/not-checked status), never as a current proof result.
+Artifacts without a receipt or with a binding to a different review retain that
+distinction. The current replay policy is unchanged: only the new computation is
+replayed for a new kernel observation; Z3 checks the complete bucket conjunction.
+Replaying every historical computation would require a separate host policy.
+
+Restore preserves history and archives saved live receipts under their original
+review before clearing live review/check status. It never executes historical
+code. Both paper sidecars and workspaces carry history with the submission.
+Older exports that already lost evidence cannot reconstruct it without an
+earlier artifact. Castalia's closed publication projection is unchanged.
+
+The browser captures its checked kernel sidecar immediately after admission.
+It includes that receipt's before/after snapshots and available ancestors,
+excluding unrelated buckets and later heads. A relevant ancestor may contain
+claims from other papers: removing those claims would change the snapshot digest.
+The generic `exportSidecar` remains permissive when callers supply partial
+history; external cross-bucket parent references may remain unresolved. A paper
+sidecar is not a workspace envelope. Use the workspace download to restore the
+browser session directly.
 
 Admission re-executes the original request, compares its entire output and
 executor revision with the reviewed run, and only then calls the repository's
