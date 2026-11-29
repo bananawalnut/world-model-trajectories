@@ -511,7 +511,7 @@ lattice growth/shrink. It never lets the old driver interpret an error as
 unsatisfiable. Partial/capped enumeration is discarded from append/fork
 eligibility. A hard wall-clock limit also covers solver initialization.
 
-`runtime/manifest.json` pins the unchanged WMT binary/bindings, Z3 wasm, SDK
+`runtime/manifest.json` pins the committed WMT binary/bindings, Z3 wasm, SDK
 adapters, PDF.js and standard-font assets by checksum. Node checks the engine
 and solver binary hashes before analysis. The build tests check the complete
 manifest; it is a build record, not a signed attestation of an isolated browser

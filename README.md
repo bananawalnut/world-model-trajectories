@@ -170,7 +170,8 @@ honest UX of the seam.
   never silently truncated. Symbols a claim *uses* but doesn't *declare*
   are auto-declared (elicited IR often omits them); a Z3 error or
   `unknown` is surfaced as **undecided**, never as a verdict.
-- **27 tests now** (added since: ground-atom forced consequences; the
+- **30 native tests pass** (one external LLM probe is intentionally ignored).
+  Coverage includes capture-free quantified binders, ground-atom forced consequences; the
   full coherence-lattice — every minimal conflict, the maximal coherent
   positions, and the two-independent-conflicts Reiter duality; MARCO
   past the old cap, the MUS↔MCS duality cross-check, a worked non-toy
@@ -181,13 +182,14 @@ honest UX of the seam.
   branch round-trips and analyses identically (`state_round_trips`);
   and the Dung argumentation reading — attack = co-membership in a
   minimal conflict, with skeptical/contested/defeated acceptance — on
-  the single-conflict, two-conflict, and coherent cases).
-- **The argumentation view is not a second solve.** Under attack =
-  co-membership in an irreducible disagreement, a set is conflict-free
-  iff consistent, so the preferred/stable extensions *are* the maximal
-  coherent positions the lattice already enumerates; the attack graph
-  and acceptance labels are a faithful reading of tested lattice data,
-  and the page says so in-product.
+  the single-conflict, two-conflict, and coherent cases.
+- **Collective conflicts must stay collective.** The legacy binary
+  co-membership graph is not a faithful argumentation reading of conflicts
+  with three or more members: `P`, `Q`, and `not (P and Q)` conflict together,
+  while every pair is consistent. The paper SDK and reasoning view preserve
+  whole minimal-conflict groups and collective attacks. The SDK labels the
+  older binary projection `legacy-co-membership-only`; use the full groups
+  and solver-derived coherent positions for reasoning.
 - **The trajectory is a tree, not a line.** `Core` (de)serializes
   exactly; a branch is a snapshot, fork/switch/compare is real and
   persisted in-tab. The engine owns the round-trip (tested); the tree

@@ -161,7 +161,7 @@ The working branch is `spike/pluggable-browser-kernels` in
 [bananawalnut/world-model-trajectories](https://github.com/bananawalnut/world-model-trajectories).
 `origin` refers to that fork; `upstream` refers to
 [emberian/world-model-trajectories](https://github.com/emberian/world-model-trajectories).
-Development stays on the fork branch. The fork's draft PR tracks integration
+Development stays on the fork branch. The fork's PR tracks integration
 into the fork's `main`; a separate upstream draft PR proposes the work to
 Emberian. Neither PR constitutes acceptance or a release.
 
