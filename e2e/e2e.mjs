@@ -14,6 +14,11 @@ const PEN_NOFLY = JSON.stringify({
 const browser = await chromium.launch({ ...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{}),headless:true });
 const page = await browser.newPage();
 await guardSolverInput(page);
+// Hold back the real isolation service worker on the first document. Wasm
+// instantiation can finish before SAB is exposed; that must not mean ready.
+await page.addInitScript(() => {
+  window.coi = {shouldRegister: () => sessionStorage.getItem('wmt.test.allowIsolation') === 'yes'};
+});
 const errs = [];
 page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -21,8 +26,26 @@ page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.t
 function fail(msg) { console.log('FAIL: ' + msg); if (errs.length) console.log(errs.join('\n')); process.exit(1); }
 
 await page.goto(BASE, { waitUntil: 'load' });
+await page.waitForFunction(() => document.querySelector('#z3')?.classList.contains('rdy') || /Waiting for browser isolation/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 30000 });
+const beforeIsolation = await page.evaluate(() => ({isolated:crossOriginIsolated,sab:typeof SharedArrayBuffer,ready:document.querySelector('#z3').classList.contains('rdy'),calls:globalThis.__wmtOwnedSmtCalls??0}));
+if (beforeIsolation.isolated || beforeIsolation.sab !== 'undefined') fail('startup regression needs an initially unisolated page');
+if (beforeIsolation.ready || beforeIsolation.calls) fail('unisolated document advertised solver readiness or started a solve');
+if (!(await page.locator('#seed').isDisabled())) fail('unisolated page must disable solver actions');
+if (errs.length) fail('unisolated startup threw an error');
+const workerGuard = await page.evaluate(() => new Promise((resolve,reject) => {
+  const worker = new Worker(new URL('papers/worker.js',location.href));
+  const timer = setTimeout(() => {worker.terminate();reject(Error('worker guard timed out'));},30000);
+  worker.onerror = event => {clearTimeout(timer);worker.terminate();reject(Error(event.message));};
+  worker.onmessage = event => {clearTimeout(timer);worker.terminate();resolve(event.data);};
+  worker.postMessage({action:'consistency',payload:{ir:{sorts:[],preds:[],funcs:[],claims:[]}},limits:{}});
+}));
+if(workerGuard.ok || workerGuard.code !== 'unsupported' || !/cross-origin isolation/.test(workerGuard.error)) fail('nonisolated SDK worker must refuse solving explicitly');
+console.log('· startup capabilities: '+JSON.stringify(beforeIsolation)+'; SDK worker refused unsupported solve');
+await page.evaluate(() => sessionStorage.setItem('wmt.test.allowIsolation','yes'));
+await page.reload({waitUntil:'load'});
 // Z3 loads ~34MB wasm — be patient.
-await page.waitForFunction(() => /Z3 ready/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 180000 }).catch(() => fail('Z3 never became ready'));
+await page.waitForFunction(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function' && /Z3 ready/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 180000 }).catch(() => fail('isolated Z3 never became ready'));
+console.log('· delayed isolation: no premature readiness/solve; service-worker reload enables real Z3');
 console.log('· Z3 ready');
 
 // 1. consistent trajectory

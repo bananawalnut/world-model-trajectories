@@ -1,9 +1,39 @@
 # Paper review SDK and executable kernel checkpoint
 
-Status reviewed on **2026-11-26**. This branch checkpoints the reusable paper
+Status reviewed on **2026-11-29**. This branch checkpoints the reusable paper
 review implementation and its paper-kernel integration. The SDK is
 `@wmt/paper-sdk@0.1.0-experimental.6`. It is an experimental source/package
 checkpoint, not an npm publication or a journal acceptance/release gate.
+
+## Current integration readiness
+
+Jess's PR #2 is merged into this working branch. It adds paper identity checks,
+serialized UTF-8 and aggregate proof limits, qualified OCaml wrapper constructors,
+and retained evidence on proof replacement. Follow-up regressions cover string
+escaping, exact worker output limits, HTTP revision atomicity, and both UI paths.
+Local validation passed **87 SDK/API tests**, **17 model/artifact tests**, both
+TypeScript checks, and all nine browser suites. Native validation passed 30 tests
+with one intentionally ignored external LLM probe. PR #2's updated-head CI passed.
+
+The subsequent PR #1 browser run failed on its first solve with a pthread
+creation error. The same error was reproduced in a nonisolated document that
+incorrectly advertised "Z3 ready" while `SharedArrayBuffer` was unavailable.
+The failing runner did not record those browser capabilities, so its log alone
+does not prove resource exhaustion or establish the exact startup timing.
+The shared Wasm evaluator now refuses unsupported browser documents/workers
+before any solve. The original app displays the isolation requirement and
+disables solve actions until the real service-worker reload. A browser regression
+holds back isolation, verifies page and SDK-worker refusal, then enables the real
+service worker and runs the complete original SAT/UNSAT workflow. Node execution
+and custom one-argument evaluators retain their existing behavior.
+
+The latest pushed-head CI and final readiness verdict are recorded in fork PR #1.
+Earlier dated verification sections below describe historical checkpoints, not
+the current test count. Private paper sources remain outside this checkout; the
+only tracked PDFs are the public demo and synthetic walkthrough.
+Merge readiness is for an experimental source checkpoint in the user's fork.
+Production hosting, publication, and upstream scope acceptance remain separate.
+A merge to `main` triggers the configured GitHub Pages workflow for `site/`.
 
 ## Roundtable repairs after the provenance checkpoint
 
@@ -123,7 +153,7 @@ verified.
 | Untrusted execution | Workers provide lifecycle isolation and cancellation, not a hostile-code security sandbox. The browser executor requires trusted same-origin runtime assets and explicitly installed libraries. No native Node OCaml executor is bundled. |
 | Solver coverage | Strict-IR, grounding and enumeration budgets remain. UNKNOWN, timeout, cancellation and incomplete enumeration are not successful proofs or adoptable extensions. |
 | Host integration | Lower-level bucket APIs check consistency, not mandatory kernel replay. Hosts must use `submitKernelObservation` or enforce equivalent fresh verification. Hosts supply additional executors/checkers and honor cancellation. |
-| Compatibility coverage | The recorded browser verification covers Chromium on macOS; other browsers, operating systems and hostile-code hardening are not established by those tests. No native compiler rebuild is part of this checkpoint. |
+| Compatibility coverage | Browser verification covers Chrome/Chromium on macOS and Ubuntu CI; other browser engines and hostile-code hardening are not established. The Rust/Wasm compiler was rebuilt for capture-free binders; Z3 and OCaml binaries are unchanged. |
 
 ## Repository and upstream workflow
 
@@ -197,12 +227,15 @@ review and browser draft artifacts are separate from formalization review.
 New conflict metadata and extension receipts are additive. A restored historical
 receipt does not authorize a fresh fork. Self-attributed review is not an
 authenticated author signature or empirical verification.
+Corrected UTF-8 budgets can reject older oversized multibyte artifacts; they are
+never truncated. Browser Wasm solving requires cross-origin isolation and
+`SharedArrayBuffer`; an unsupported document cannot advertise solver readiness.
 
 The explicit strict-IR and grounding budgets remain in force. UNKNOWN, timeout,
 cancellation or incomplete enumeration never becomes a successful proof or an
 adoptable extension. See the [SDK guide](site/sdk/README.md) for exact profiles.
 
-## Verification
+## Historical verification (November 5)
 
 Local verification date: 2026-11-05, macOS arm64, Node 26.8.2. CI uses Node 20
 on Ubuntu; its result must be checked separately for the pushed commit.
@@ -239,12 +272,13 @@ node --test e2e/kernel-model.test.mjs e2e/entity-model.test.mjs e2e/coherence-vi
 python3 -m http.server 8799 --bind 127.0.0.1 --directory site
 # In another terminal, after installing a Playwright Chromium:
 cd e2e
-for suite in e2e kernels entities papers walkthrough reasoning definitions paper-kernels; do
+for suite in e2e kernels entities papers walkthrough reasoning definitions paper-kernels quantifiers; do
   BASE=http://127.0.0.1:8799/ PW_CHANNEL=chromium node "$suite.mjs" || exit 1
 done
 ```
 
-GitHub CI includes all eight browser suites above. Browser integration tests
+The commands above reflect the current nine browser suites. GitHub CI includes
+all nine, including the delayed-isolation startup regression. Browser integration tests
 execute the actual pinned runtimes; SDK executor unit tests also use explicit
 host callbacks to exercise replay and failure policies. A passing suite checks
 these fixtures, not arbitrary papers or all possible programs. See the

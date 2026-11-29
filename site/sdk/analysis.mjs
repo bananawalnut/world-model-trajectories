@@ -93,6 +93,12 @@ export function renderIR(createEngine,ir) {
 }
 
 export function lowLevelEvaluator(Z3,em) {
+  // A shared Wasm memory can instantiate before a first-load service-worker
+  // reload exposes SAB. Z3's first pthread then throws EAGAIN. Do not advertise
+  // a usable evaluator in that document (or in a nonisolated browser worker).
+  if(em && (typeof window!=='undefined' || typeof WorkerGlobalScope!=='undefined'))
+    requireThat(globalThis.crossOriginIsolated===true && typeof SharedArrayBuffer==='function',
+      'Browser solving needs cross-origin isolation (COOP/COEP). Allow the isolation service worker or configure these response headers, then reload.', 'unsupported');
   return async script=>{
     const config=Z3.mk_config(),context=Z3.mk_context(config);
     let pointer=0;

@@ -12,7 +12,7 @@
     "wmt_core.d.ts": "234dfbf1f693a1e8b4ef6c6f3a7eb10c8f335bd3175086d653ff49c334d96358"
   },
   "adaptersSha256": {
-    "analysis.mjs": "1076dc007dab6025329bd257e216f22f977e00d9b5a9e8b56bdde45c1e0f7499",
+    "analysis.mjs": "63308e60dbb5983f6e4876feaa1c6b89eee827b2ab1f8324f98c6ee93acffaad",
     "buckets.mjs": "8b3026e2abb29121cabc38a5a38d221ba41d075df726e0a95f58209fd25318a8",
     "castalia.mjs": "aa2b2c7b04fc04ef949479798834a840582c701a4ccc3f66f6be13161962ce0c",
     "claims.mjs": "0b289582efb4b21376f7fce8d5791d62ddae8f684f66598edec738a2dd8731f8",

@@ -9,7 +9,7 @@ const VER = '__WMTVER__';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const short = (id) => id.replace(/^c_/, '').replace(/_/g, ' ');
-let engine, evaluate, z3ok = false;
+let engine, evaluate, z3ok = false, z3Problem = 'Z3 not loaded';
 
 async function boot() {
   const m = await import(`./pkg/wmt_core.js?v=${VER}`);
@@ -24,7 +24,12 @@ async function boot() {
     const z = await z3Init();
     evaluate = lowLevelEvaluator(z.Z3,z.em); z3ok = true;
     const el = $('#z3'); el.textContent = 'Z3 ready'; el.classList.add('rdy');
-  } catch (e) { $('#z3').textContent = 'Z3 failed'; console.error(e); }
+  } catch (e) {
+    z3Problem = String(e.message || e);
+    $('#z3').textContent = e.code === 'unsupported' ? 'Waiting for browser isolation' : 'Z3 failed';
+    if(e.code !== 'unsupported') console.error(e);
+    for(const id of ['seed','scenario','ingest','autoform']) document.getElementById(id).disabled = true;
+  }
   wire();
   refresh();
 }
@@ -314,7 +319,7 @@ async function doRefresh() {
   META = JSON.parse(engine.meta());
   renderClaims(null);
   const status = $('#status'), field = $('#field');
-  if (!z3ok) { status.className = 'statusbar warn'; status.innerHTML = '<span>Z3 not loaded</span>'; return; }
+  if (!z3ok) { status.className = 'statusbar warn'; status.textContent = z3Problem; return; }
   const active = META.claims.filter((c) => c.active).map((c) => c.id);
   LAST.active = active;
   if (!active.length) {
