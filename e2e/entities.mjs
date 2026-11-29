@@ -11,7 +11,12 @@ let wasmFetched=false;
 page.on('request',r=>{if(/ocaml-wasm\.assets\/.*\.wasm/.test(r.url()))wasmFetched=true;});
 async function boot(suffix='') {
   await page.goto(base+'entity-lab.html'+suffix);
-  await page.waitForFunction(()=>document.querySelector('#run-entities')?.disabled===false,null,{timeout:90000});
+  try {
+    await page.waitForFunction(()=>document.querySelector('#run-entities')?.disabled===false,null,{timeout:90000});
+  } catch(error) {
+    console.error('Entity startup diagnostics:',await page.evaluate(()=>({isolated:crossOriginIsolated,sab:typeof SharedArrayBuffer,controller:navigator.serviceWorker?.controller?.scriptURL,ready:document.querySelector('#entity-ready')?.textContent,error:document.querySelector('#entity-error')?.textContent})),errors);
+    throw error;
+  }
 }
 async function run(status='consistent') {
   await page.click('#run-entities');

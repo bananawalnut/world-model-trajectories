@@ -27,6 +27,17 @@ holds back isolation, verifies page and SDK-worker refusal, then enables the rea
 service worker and runs the complete original SAT/UNSAT workflow. Node execution
 and custom one-argument evaluators retain their existing behavior.
 
+A later entity-suite startup timeout exposed a second recovery gap: the
+service-worker registration callback can arrive after activation and claim,
+missing `updatefound` while the current document is still unisolated. A
+controlled browser comparison reproduced that stuck state with the old script
+and successful recovery with the local patch. The patch reloads on control by
+this isolation worker, including an already controlling worker, and respects
+disabled registration. It does not reload for unrelated workers or already
+isolated pages. Four focused regressions and the real-browser delayed-callback
+case cover this behavior; CI now runs **21 model/artifact/startup tests**.
+Entity startup failures also report isolation, controller and visible error state.
+
 The latest pushed-head CI and final readiness verdict are recorded in fork PR #1.
 Earlier dated verification sections below describe historical checkpoints, not
 the current test count. Private paper sources remain outside this checkout; the
@@ -268,7 +279,7 @@ npm ci --prefix e2e
 node --test --test-concurrency=1 site/sdk/test/*.test.mjs
 npm run test:types --prefix site/sdk
 site/sdk/node_modules/.bin/tsc --noEmit --strict --skipLibCheck --module NodeNext --target ES2022 --lib ES2022,DOM site/papers/formal-drafts.d.mts site/papers/reviewed-draft.d.mts
-node --test e2e/kernel-model.test.mjs e2e/entity-model.test.mjs e2e/coherence-view.test.mjs e2e/walkthrough-model.test.mjs
+node --test e2e/kernel-model.test.mjs e2e/entity-model.test.mjs e2e/coherence-view.test.mjs e2e/walkthrough-model.test.mjs e2e/isolation.test.mjs
 python3 -m http.server 8799 --bind 127.0.0.1 --directory site
 # In another terminal, after installing a Playwright Chromium:
 cd e2e

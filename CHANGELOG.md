@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 - Refuse browser Wasm solving before cross-origin isolation exposes SharedArrayBuffer; show the startup requirement instead of premature readiness and a first-solve pthread error. Cover delayed service-worker setup and recovery in the real browser suite.
+- Recover isolation when service-worker activation/claim precedes the registration callback. Cover late callbacks, existing controllers, disabled registration and unrelated workers; print entity startup capabilities on failure.
 - Verify paper identity before kernel/bucket operations, count serialized UTF-8 proof/kernel budgets, and retain replaced HTTP/UI proof evidence without live receipt authority.
 - Compile quantifiers with fresh lexical binders so constants cannot be captured.
 - Match current proof receipts by artifact digest; reject duplicate/oversized attachment sets on all UI paths.

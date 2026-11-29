@@ -18,6 +18,17 @@ await guardSolverInput(page);
 // instantiation can finish before SAB is exposed; that must not mean ready.
 await page.addInitScript(() => {
   window.coi = {shouldRegister: () => sessionStorage.getItem('wmt.test.allowIsolation') === 'yes'};
+  // Deliver registration after activation/claim, as can happen on a busy
+  // runner. A late updatefound listener cannot recover this ordering.
+  if(!crossOriginIsolated && navigator.serviceWorker) {
+    const register=navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register=async (...args) => {
+      const registration=await register(...args);
+      if(!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+      sessionStorage.setItem('wmt.test.claimBeforeCallback','yes');
+      return registration;
+    };
+  }
 });
 const errs = [];
 page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
@@ -46,6 +57,7 @@ await page.reload({waitUntil:'load'});
 // Z3 loads ~34MB wasm — be patient.
 await page.waitForFunction(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function' && /Z3 ready/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 180000 }).catch(() => fail('isolated Z3 never became ready'));
 console.log('· delayed isolation: no premature readiness/solve; service-worker reload enables real Z3');
+if(await page.evaluate(() => sessionStorage.getItem('wmt.test.claimBeforeCallback')) !== 'yes') fail('late registration callback regression did not run');
 console.log('· Z3 ready');
 
 // 1. consistent trajectory
