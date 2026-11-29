@@ -353,8 +353,13 @@ This is an explicit host callback, not automatic execution of uploaded JavaScrip
 or shell commands. The host must provide isolation and honor cancellation;
 a synchronous callback that blocks the host cannot be preempted by a timer.
 The SDK does not ship a native Node OCaml compiler. Requests default to 20 seconds
-and allow 1–60000 ms, a 150 KB request, 100 KB source, 40 KB observation IR,
+and allow 1–60000 ms, a 150 KB request, 100,000 UTF-16 code units of source,
+and 40 KB observation IR,
 30 JSON nesting levels and 30000 JSON nodes, within the existing strict-IR limits.
+JSON budgets count serialized UTF-8 bytes, including quotes and escapes; the
+OCaml worker separately limits its returned JSON payload to 200,000 UTF-8 bytes.
+Corrected byte limits can reject older oversized multibyte artifacts that passed
+the former character-count checks. Such artifacts are rejected, not truncated.
 
 Requests bind the paper/source/proposal/reviewed-IR digests, selected claims,
 exact kernel source/revision/libraries and explicit inputs. This does not infer
