@@ -135,9 +135,19 @@ try{
   for(const runtime of ['wasm','js']){
    const executor=await createBrowserOCamlExecutor({runtimeBaseURL:new URL('./kernels/',location.href),buildReceipt,runtime}),executors=new Map([[executor.id,executor]]);
    const inputs={text:'é λ 🐦 "\\\n);; failwith "data is not code";;',values:[null,true,false,-2,0.125],nested:{foo:'bar'}};
-   const kernel={format:'wmt.kernel/1',id:'test:echo',revision:'1',executorId:executor.id,language:'ocaml',interface:'wmt.json-kernel/1',source:'open Wmt_Paper_Kernel;; let run request = field "inputs" request;;',libraries:[]};
+   // User constructors and print functions must not change the host wrapper.
+   const kernel={format:'wmt.kernel/1',id:'test:echo',revision:'1',executorId:executor.id,language:'ocaml',interface:'wmt.json-kernel/1',source:'type local = String of int | Number of bool | Object of int;; let print_endline _ = failwith "shadowed printer";; let run request = Wmt_Paper_Kernel.field "inputs" request;;',libraries:[]};
    const request=await sdk.createKernelRequest(paper,{kernel,inputs,claimIds:[paper.review.ir.claims[0].id]}),run=await sdk.runPaperKernel(paper,request,{executors});
    results.push({runtime,status:run.result.status,identical:run.result.status==='executed'&&sdk.canonical(run.result.output)===sdk.canonical(inputs)});
+   // Exercise the worker's own output boundary independently of SDK input validation.
+   for(const output of ['é'.repeat(100000),'a'.repeat(199999)]){
+    let rejected=false;
+    try{await executor.execute({...request,inputs:output},{signal:AbortSignal.timeout(20000)});}
+    catch(error){rejected=/byte budget/.test(error.message);}
+    if(!rejected)throw Error(runtime+' accepted an oversized JSON output');
+   }
+   const boundary=await executor.execute({...request,inputs:'a'.repeat(199998)},{signal:AbortSignal.timeout(20000)});
+   if(boundary.length!==199998)throw Error(runtime+' rejected the exact JSON byte boundary');
    if(runtime==='wasm'){
     const looping=await sdk.createKernelRequest(paper,{kernel:{...kernel,source:'let run (_:Wmt_Paper_Kernel.json) : Wmt_Paper_Kernel.json = while true do () done; Bool true;;'},inputs,claimIds:request.claimIds});
     results.push({timeout:(await sdk.runPaperKernel(paper,looping,{executors,wallTimeMs:2000})).result.status});

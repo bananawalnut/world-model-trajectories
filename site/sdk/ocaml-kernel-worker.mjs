@@ -49,7 +49,8 @@ self.onmessage=async({data})=>{
   const output=evaluate(`let () = Stdlib.print_endline ("WMT_PAPER_RESULT:" ^ Wmt_Paper_Kernel.json ((run : Wmt_Paper_Kernel.json -> Wmt_Paper_Kernel.json) (${request})));;`);
   const lines=output.split('\n').filter(x=>x.startsWith('WMT_PAPER_RESULT:'));
   if(lines.length!==1)throw new Error('Kernel must return one JSON result.');
-  if(lines[0].length>200020)throw new Error('Kernel output exceeds the byte budget.');
-  self.postMessage({ok:true,output:JSON.parse(lines[0].slice('WMT_PAPER_RESULT:'.length))});
+  const payload=lines[0].slice('WMT_PAPER_RESULT:'.length);
+  if(new TextEncoder().encode(payload).byteLength>200000)throw new Error('Kernel output exceeds the byte budget.');
+  self.postMessage({ok:true,output:JSON.parse(payload)});
  }catch(e){self.postMessage({ok:false,error:String(e.message??e)});}
 };

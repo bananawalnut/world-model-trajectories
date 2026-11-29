@@ -10,7 +10,7 @@ const boundary='Reproduced computation over exact code, inputs and paper claims.
 function boundedJSON(value,max=200000){
  const pending=[[value,0]];let count=0;
  while(pending.length){const[v,depth]=pending.pop();requireThat(++count<=30000&&depth<=30,'Kernel JSON exceeds its depth/node budget.','resource_limit');if(typeof v==='string')requireThat(v.isWellFormed(),'Kernel text must contain well-formed Unicode.');else if(v&&typeof v==='object')for(const[k,x]of Object.entries(v)){requireThat(k.isWellFormed(),'Kernel JSON keys must contain well-formed Unicode.');pending.push([x,depth+1]);}}
- requireThat(utf8Bytes(value)<=max,'Kernel JSON exceeds its byte budget.','resource_limit');return value;
+ requireThat(utf8Bytes(canonical(value))<=max,'Kernel JSON exceeds its byte budget.','resource_limit');return value;
 }
 async function sealed(format,payload){return {...payload,format,digest:await digest(format,payload)};}
 async function unseal(value,format){requireThat(value?.format===format,'Unexpected kernel artifact format.');const {digest:expected,format:actual,...payload}=value;requireThat(expected===await digest(format,payload),'Kernel artifact digest mismatch.','binding_mismatch');return payload;}
