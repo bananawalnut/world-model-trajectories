@@ -5,6 +5,8 @@ import {createHash} from 'node:crypto';
 const base=process.env.BASE||'http://127.0.0.1:8799/',artifacts=process.env.WALK_ARTIFACTS;
 const browser=await chromium.launch({headless:true,...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{})});
 const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],external=[];
+// Exercise fallback fonts without making external font availability a test dependency.
+await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({status:200,contentType:'text/css',body:''}));
 page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 page.on('request',r=>{if(!r.url().startsWith(base)&&!/^blob:|^data:|fonts\.(googleapis|gstatic)\.com/.test(r.url()))external.push(r.url());});
 async function idle({error=false}={}){await page.waitForFunction(()=>document.querySelector('#walk-cancel')?.hidden===true,null,{timeout:180000});if(!error)assert.equal(await page.locator('#walk-error').textContent(),'');assert.equal(await page.locator('#pdf-error').textContent(),'');}

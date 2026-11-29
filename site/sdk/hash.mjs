@@ -19,5 +19,6 @@ export async function sha256(bytes) {
 }
 export const digest=(domain,value)=>sha256(new TextEncoder().encode(`wmt.${domain}.v1\0`+canonical(value)));
 export const clone=value=>structuredClone(value);
+export const utf8Bytes=value=>new TextEncoder().encode(typeof value==='string'?value:canonical(value)).byteLength;
 export function text(value,label,max=1000) {requireThat(typeof value==='string' && value.length>0 && value.length<=max,`${label} must be a nonempty string of at most ${max} characters.`);return value;}
 export const isoNow=()=>new Date().toISOString();

@@ -4,6 +4,8 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 const base=process.env.BASE||'http://127.0.0.1:8799/';
 const browser=await chromium.launch({headless:true,...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{})});
 const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],external=[];
+// Exercise fallback fonts without making external font availability a test dependency.
+await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({status:200,contentType:'text/css',body:''}));
 page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 page.on('request',r=>{if(!r.url().startsWith(base) && !/fonts\.(googleapis|gstatic)\.com|^blob:|^data:/.test(r.url()))external.push(r.url());});
 async function idle(){await page.waitForFunction(()=>document.querySelector('#cancel-paper-operation')?.disabled===true,null,{timeout:90000});assert.equal(await page.locator('#paper-error').textContent(),'');}
@@ -84,6 +86,22 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('wmt.entity-lab.v1')),'original-entity-lab');
   for(const checkbox of await page.locator('[data-review-source]:enabled').all())await checkbox.check();
   await click('confirm-paper-review');await click('check-paper-proofs');assert.equal(await page.locator('.evidence-card.checked').count(),1);
+  const liveSubmission=async()=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#download-paper-sidecar')]);
+    return JSON.parse(await readFile(await file.path(),'utf8')).submission;
+  };
+  const beforeReplacement=await liveSubmission();
+  await click('build-entailment');
+  const afterBuild=await liveSubmission();
+  assert.deepEqual(afterBuild.proofReceipts,[]);assert.equal(afterBuild.proofs.length,2);
+  assert(afterBuild.evidenceHistory.some(e=>e.proofReceipts.some(r=>r.id===beforeReplacement.proofReceipts[0].id)));
+  await page.setInputFiles('#proof-file',{name:'replace-proofs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(beforeReplacement.proofs))});await idle();
+  const afterUpload=await liveSubmission();
+  assert.deepEqual(afterUpload.proofReceipts,[]);assert.deepEqual(afterUpload.proofs,beforeReplacement.proofs);
+  assert(afterUpload.evidenceHistory.some(e=>e.proofs.length===2));
+  assert(afterUpload.evidenceHistory.some(e=>e.proofReceipts.some(r=>r.id===beforeReplacement.proofReceipts[0].id)));
+  await click('check-paper-proofs');assert.equal(await page.locator('.evidence-card.checked').count(),1);
+  console.log('PASS both proof replacement buttons preserve original evidence while clearing live receipts');
   await page.selectOption('#bucket-select','bucket:personal-demo');await click('submit-to-bucket');assert.equal((await receipt()).outcome,'conflict');
   console.log('PASS separate RFC append, exact versions, full sidecar export, explicit workspace restore and original stores preserved');
   // A genuine three-way MUS: all pairs are satisfiable. The picture must keep

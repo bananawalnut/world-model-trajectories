@@ -59,6 +59,23 @@ test('API keeps review and revision gates, refuses claimed checker success, unkn
 test('API enforces its streaming body budget',async t=>{
   const call=await serve(t,{maxBodyBytes:128});const result=await call('/v1/submissions',{title:'x'.repeat(500)});assert.equal(result.status,413);assert.equal(result.body.code,'resource_limit');
 });
+test('proof replacement archives checked evidence and oversized aggregate uploads leave revisions unchanged',async t=>{
+  const {sha256}=await import('../index.mjs');
+  const call=await serve(t),p=await reviewed(call),ids=p.submission.review.ir.claims.map(c=>c.id),path=`/v1/submissions/${p.submission.id}`;
+  const proof=await makeEntailmentProof(p.submission,{id:'proof:history',targetClaimId:ids[3],premiseClaimIds:[ids[0],ids[2]]});
+  let current=(await call(path+'/proofs',{expectedRevision:p.revision,proofs:[proof]})).body;
+  current=(await call(path+'/proofs/check',{expectedRevision:current.revision})).body;
+  const checked=current.submission.proofReceipts[0];assert.equal(checked.result.status,'checked');
+  const replacement=await call(path+'/proofs',{expectedRevision:current.revision,proofs:[]});
+  assert.equal(replacement.status,200);current=replacement.body;
+  assert.deepEqual(current.submission.proofReceipts,[]);
+  assert(current.submission.evidenceHistory?.some(e=>e.proofReceipts.some(r=>r.id===checked.id)),'original receipt must survive proof replacement');
+  const bytes=new Uint8Array(1750000),asset={mediaType:'application/octet-stream',sha256:await sha256(bytes),base64:encodeBase64(bytes)};
+  const proofs=[0,1].map(i=>({...proof,id:`large:${i}`,assets:[0,1,2,3].map(j=>({...asset,fileName:`asset-${j}.bin`}))}));
+  const rejected=await call(path+'/proofs',{expectedRevision:current.revision,proofs});
+  assert.equal(rejected.status,413);assert.equal(rejected.body.code,'resource_limit');
+  assert.deepEqual((await call(path)).body,current);
+});
 test('an installed kernel replay checker uses existing HTTP artifact/check routes and preserves its exact sidecar',async t=>{
  let runs=0;const executor={id:'host:kernel',revision:'1',async execute(){runs++;return true;}},executors=new Map([[executor.id,executor]]);
  const call=await serve(t,{verifiers:new Map([[KERNEL_PROOF_KIND,createKernelVerifier({executors})]])}),p=await reviewed(call);

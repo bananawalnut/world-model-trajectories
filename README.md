@@ -43,8 +43,9 @@ minimal explanation witnesses, entity-specific exceptions and all finite normal
 default extensions, including tied preferred alternatives and verified forks.
 
 Private paper sources, assessments and fixtures are not included. Public tests
-generate their own synthetic PDF and require no private files. The existing
-Rust/Wasm core, executable-kernel artifacts and Z3 assets remain unchanged.
+generate their own synthetic PDF and require no private files. The Rust/Wasm
+core was rebuilt for capture-free quantifier binders; executable-kernel
+artifacts and Z3 assets are unchanged.
 See [CHECKPOINT.md](CHECKPOINT.md) for scope, compatibility and verification.
 
 The paper workbench now connects user-written kernels to that review flow.

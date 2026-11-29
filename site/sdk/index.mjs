@@ -14,3 +14,4 @@ export {DEFEASIBLE_POLICY,collectiveConflicts} from './reasoning.mjs';
 export {EXTENSIONS_POLICY,normalizeExtensionsRequest,prepareGroundDefaults} from './default-extensions.mjs';
 export * from './definition-review.mjs';
 export * from './kernels.mjs';
+export {archiveEvidence} from './evidence-history.mjs';
