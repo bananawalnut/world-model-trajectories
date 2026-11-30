@@ -1,0 +1,63 @@
+{
+  "format": "wmt.sdk-runtime/1",
+  "sdkVersion": "0.1.0-experimental.6",
+  "engine": "wmt-core",
+  "engineRevision": "sha256:7a22d54ffa23ee1b8d887f9dd1ba82eca511665fd8c429f2fbd9d5d724902116",
+  "solver": "z3-solver/4.16.0",
+  "solverWasmSha256": "a4bd752d13df6161d3cb9459d72031941285aaacca2e6f3a0becb7d2876f3695",
+  "logicProfile": "wmt.strict-many-sorted-fol/1",
+  "files": {
+    "wmt_core.js": "d6faaccb3a59b004a0a0f31d15879fd0d8ada83611d9ba5ce3eff82df7ab60c7",
+    "wmt_core_bg.wasm": "7a22d54ffa23ee1b8d887f9dd1ba82eca511665fd8c429f2fbd9d5d724902116",
+    "wmt_core.d.ts": "234dfbf1f693a1e8b4ef6c6f3a7eb10c8f335bd3175086d653ff49c334d96358"
+  },
+  "adaptersSha256": {
+    "analysis.mjs": "63308e60dbb5983f6e4876feaa1c6b89eee827b2ab1f8324f98c6ee93acffaad",
+    "buckets.mjs": "8b3026e2abb29121cabc38a5a38d221ba41d075df726e0a95f58209fd25318a8",
+    "castalia.mjs": "aa2b2c7b04fc04ef949479798834a840582c701a4ccc3f66f6be13161962ce0c",
+    "claims.mjs": "0b289582efb4b21376f7fce8d5791d62ddae8f684f66598edec738a2dd8731f8",
+    "client.mjs": "ede5f299a727c18d22ae5539463dec888950e30675aef147efa3a84a3263a178",
+    "default-extensions.mjs": "1318c1cc8c5bd861adcff638d2ea7ad156e57a468a8ffd6fedfc013880695d81",
+    "definition-review.mjs": "bd05fc81541238bc2ab72f23c4aadbac520f41bd40fbdd4f5c0f2338b2ff2f43",
+    "evidence-history.mjs": "0e386b80f6d3392f1dba90bee81dd9f1d40ba68cf8eeadb3f4d52c67b664fe9e",
+    "formalizer.mjs": "c0be8a6748437c3c1c70e20f565dee0dd5485f589563e224616db706208fce17",
+    "hash.mjs": "4e28ef4ace1ff27f469cee598dc64bbc4b587cac2d8ef9bdaccb2407a9c15465",
+    "index.mjs": "fe225307fb686e3ba5fa5afab52258b8a7dadaa21db0ed430ba15d967143f319",
+    "ir.mjs": "c0be9429eab3be4f5c6b77dfa2a9f5f8c8d3da6796e9e0d9236a02f07f362f91",
+    "kernel-browser.mjs": "99fa57c59e7bafcbd6e9b50dd0e1e9e97992d5a131eece8c92c6c7682aff3c06",
+    "kernels.mjs": "b8fb40ae8ad14126902e829595f65510ed66dee88373ee182fc698370c5d1c26",
+    "node-worker.mjs": "40371b77c398b43dd29ba81573db5e8c7bc41e9c97b6aafec2f6e44e64d0fa2b",
+    "node.mjs": "6c0c4451037df10668e79161e76e0be032abd3d1b8bdec8c81b09f9b97a0f71e",
+    "ocaml-kernel-worker.mjs": "e95f291d1ad646df004b446105113c12fc588833cb71b70d055a02224757acb4",
+    "pdf.mjs": "9b007bfd268be0bd417a675aacbb211d2497cfb27893fab428be7e75e482f730",
+    "proof-candidates.mjs": "ab9ff405499a534cd43f0a9dcea27479f79c705b659f49c125d05fd539982a4c",
+    "proofs.mjs": "6eda97124a18b9bdfbaef2485f425ebc79eef222591db817ac1d62f09d206284",
+    "reasoning.mjs": "4103a5145a9d02f06a6455e213b5d7d59215db8a7ee2e06f5c7243031b567a3e",
+    "server.mjs": "06ac7227c0328af79962935db714b1f702b0f56a6e834cdd474a19fc4457c262",
+    "submissions.mjs": "534713d095c7b408fa3014415eb07f31e7224521e64b5acf59cf37eff465e9d9"
+  },
+  "browserAdapterSha256": "7adfecb26d73ebc14444d6702efff748791f518642dda89ab91a21c0d0086e70",
+  "pdfjs": {
+    "version": "5.6.205",
+    "moduleSha256": "d4b840a3238bf6fbebe3dec7a7665757dad60fe014d657351a3f1f067a3df924",
+    "workerSha256": "499da1f7f1c6c24be898b556638d2ffec999b2ad234c796508e3d7c7025c28cb",
+    "standardFontsSha256": {
+      "FoxitDingbats.pfb": "845c752392b6c914fb989c75a08b7792b88f542d2499042ef2889f8c814a16ed",
+      "FoxitFixed.pfb": "b6c8fe53f134b8b6d4578cd2d544df4cee9624c4efa8d51a560fb40ea296101b",
+      "FoxitFixedBold.pfb": "f1b7159702973f54fc86254ea38bcf3712b2a736eb3a0995751e9f4bb45ad603",
+      "FoxitFixedBoldItalic.pfb": "8a000945843bd31add06aee63bf9fd41b7578b4f3242a4b7cd46349ad9d24d4d",
+      "FoxitFixedItalic.pfb": "5007faf8320fa1fcc08b8894b356ad976f60b992ba29ee5272578bbdebaf3876",
+      "FoxitSerif.pfb": "4f57d2b9d884af8f907bf22df6019b52d86cbf6214fdbd02b1ae05472a543f35",
+      "FoxitSerifBold.pfb": "0bdf4b04e964139818d51eda03d566ba999fc3ba2421b1c6c51f9dc969022e80",
+      "FoxitSerifBoldItalic.pfb": "a406cac82583bf98175cb62c87ed5e95c45fbb34eece63a10b0a13e793cb2e10",
+      "FoxitSerifItalic.pfb": "610ae0687198045c4db5d1a6650fd5e92536631706382eb8b72e38df578d0ae9",
+      "FoxitSymbol.pfb": "47967d055530e7357088a08403115425643ec2cdfd6201ba8af0fbd7116c1539",
+      "LICENSE_FOXIT": "b578cdd2345840ada550bd12519533812320d5f1d21cf4c1c7e1b1b0a31c98b7",
+      "LICENSE_LIBERATION": "93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b",
+      "LiberationSans-Bold.ttf": "361c61b82d575c5c35fd9157fda8b0194bcfcd0d88ea8521a4fb5dd53d33dddc",
+      "LiberationSans-BoldItalic.ttf": "a224075ac17495ad0a3af3bc0a419ac0704a8b3fd1095456201fb9b095fc281d",
+      "LiberationSans-Italic.ttf": "832b4406dbef23628800d3aaad21048534ac84d7e3ad955be83b8172ed8ef512",
+      "LiberationSans-Regular.ttf": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f"
+    }
+  }
+}

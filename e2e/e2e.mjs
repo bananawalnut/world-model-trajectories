@@ -1,3 +1,4 @@
+import {guardSolverInput,assertOwnedSolverInput} from './solver-input-guard.mjs';
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE || 'http://localhost:8791/';
@@ -12,6 +13,23 @@ const PEN_NOFLY = JSON.stringify({
 
 const browser = await chromium.launch({ ...(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{}),headless:true });
 const page = await browser.newPage();
+await guardSolverInput(page);
+// Hold back the real isolation service worker on the first document. Wasm
+// instantiation can finish before SAB is exposed; that must not mean ready.
+await page.addInitScript(() => {
+  window.coi = {shouldRegister: () => sessionStorage.getItem('wmt.test.allowIsolation') === 'yes'};
+  // Deliver registration after activation/claim, as can happen on a busy
+  // runner. A late updatefound listener cannot recover this ordering.
+  if(!crossOriginIsolated && navigator.serviceWorker) {
+    const register=navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register=async (...args) => {
+      const registration=await register(...args);
+      if(!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+      sessionStorage.setItem('wmt.test.claimBeforeCallback','yes');
+      return registration;
+    };
+  }
+});
 const errs = [];
 page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -19,8 +37,27 @@ page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.t
 function fail(msg) { console.log('FAIL: ' + msg); if (errs.length) console.log(errs.join('\n')); process.exit(1); }
 
 await page.goto(BASE, { waitUntil: 'load' });
+await page.waitForFunction(() => document.querySelector('#z3')?.classList.contains('rdy') || /Waiting for browser isolation/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 30000 });
+const beforeIsolation = await page.evaluate(() => ({isolated:crossOriginIsolated,sab:typeof SharedArrayBuffer,ready:document.querySelector('#z3').classList.contains('rdy'),calls:globalThis.__wmtOwnedSmtCalls??0}));
+if (beforeIsolation.isolated || beforeIsolation.sab !== 'undefined') fail('startup regression needs an initially unisolated page');
+if (beforeIsolation.ready || beforeIsolation.calls) fail('unisolated document advertised solver readiness or started a solve');
+if (!(await page.locator('#seed').isDisabled())) fail('unisolated page must disable solver actions');
+if (errs.length) fail('unisolated startup threw an error');
+const workerGuard = await page.evaluate(() => new Promise((resolve,reject) => {
+  const worker = new Worker(new URL('papers/worker.js',location.href));
+  const timer = setTimeout(() => {worker.terminate();reject(Error('worker guard timed out'));},30000);
+  worker.onerror = event => {clearTimeout(timer);worker.terminate();reject(Error(event.message));};
+  worker.onmessage = event => {clearTimeout(timer);worker.terminate();resolve(event.data);};
+  worker.postMessage({action:'consistency',payload:{ir:{sorts:[],preds:[],funcs:[],claims:[]}},limits:{}});
+}));
+if(workerGuard.ok || workerGuard.code !== 'unsupported' || !/cross-origin isolation/.test(workerGuard.error)) fail('nonisolated SDK worker must refuse solving explicitly');
+console.log('· startup capabilities: '+JSON.stringify(beforeIsolation)+'; SDK worker refused unsupported solve');
+await page.evaluate(() => sessionStorage.setItem('wmt.test.allowIsolation','yes'));
+await page.reload({waitUntil:'load'});
 // Z3 loads ~34MB wasm — be patient.
-await page.waitForFunction(() => /Z3 ready/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 180000 }).catch(() => fail('Z3 never became ready'));
+await page.waitForFunction(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function' && /Z3 ready/.test(document.querySelector('#z3')?.textContent || ''), null, { timeout: 180000 }).catch(() => fail('isolated Z3 never became ready'));
+console.log('· delayed isolation: no premature readiness/solve; service-worker reload enables real Z3');
+if(await page.evaluate(() => sessionStorage.getItem('wmt.test.claimBeforeCallback')) !== 'yes') fail('late registration callback regression did not run');
 console.log('· Z3 ready');
 
 // 1. consistent trajectory
@@ -54,16 +91,17 @@ const colored = await page.$$eval('#claims .claim', (els) =>
 if (colored < 4) fail('claims not dialectically coloured, got ' + colored);
 console.log('· inconsistent: SVG + positions + disagreements + optimal repair + coloured claims');
 
-// 3. argumentation-framework view (Increment B): attack graph + acceptance
+// 3. Collective conflicts and acceptance across maximal coherent positions.
 {
   const svgs = (await page.$$('#field svg')).length;
-  if (svgs < 2) fail('expected conflict SVG + attack-graph SVG, got ' + svgs);
+  if (svgs < 2) fail('expected conflict views, got ' + svgs);
+  if (await page.$('svg[aria-label="attack graph"]')) fail('pair co-membership must not be rendered as binary attacks');
   const f = await page.$eval('#field', (e) => e.textContent);
-  if (!/Argumentation/.test(f)) fail('no argumentation section');
+  if (!/Collective conflicts/.test(f)) fail('no collective-conflict section');
   if (!/skeptical/.test(f) || !/contested/.test(f) || !/defeated/.test(f)) fail('no acceptance summary');
-  if (!/Dung/.test(f)) fail('argumentation honesty note missing');
+  if (!/Pair co-membership is not a binary attack/.test(f)) fail('collective-conflict semantics note missing');
 }
-console.log('· argumentation: attack graph + skeptical/contested/defeated + honest Dung note');
+console.log('· collective conflicts: whole groups + skeptical/contested/defeated; no false binary attacks');
 
 // 3b. defeasible reading (Increment E): the penguin is a default with a
 //     more-specific exception, NOT a contradiction. One click reframes it.
@@ -135,7 +173,7 @@ console.log('· auto-formalize: present; key-less path honest and offline');
 //    non-toy KB with three overlapping conflicts + several positions.
 await page.click('#scenario');
 await page.waitForFunction(() => /inconsistent/i.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 90000 }).catch(() => fail('worked KB did not reach inconsistent'));
-await page.waitForFunction(() => /Argumentation/.test(document.querySelector('#field')?.textContent || ''), null, { timeout: 90000 }).catch(() => fail('worked KB lattice did not render'));
+await page.waitForFunction(() => /Collective conflicts/.test(document.querySelector('#field')?.textContent || ''), null, { timeout: 90000 }).catch(() => fail('worked KB lattice did not render'));
 {
   const claimN = await page.$$eval('#claims .claim', (e) => e.length);
   if (claimN !== 9) fail('worked KB should reset to its 9 claims, got ' + claimN);
@@ -144,11 +182,12 @@ await page.waitForFunction(() => /Argumentation/.test(document.querySelector('#f
   if (conflicts < 3) fail('worked KB must show ≥3 irreducible disagreements, got ' + conflicts);
   const positions = (f.match(/Position [A-Z]/g) || []).length;
   if (positions < 3) fail('worked KB must show ≥3 coherent positions, got ' + positions);
-  if (!/skeptical/.test(f)) fail('worked KB argumentation summary missing');
+  if (!/skeptical/.test(f)) fail('worked KB coherent-position acceptance summary missing');
 }
-console.log('· worked KB: reset + 9 claims + ≥3 conflicts + ≥3 positions + argumentation');
+console.log('· worked KB: reset + 9 claims + ≥3 conflicts + ≥3 positions + coherent-position acceptance');
 
 if (errs.length) fail('console/page errors:\n' + errs.join('\n'));
+await assertOwnedSolverInput(page,{minimumCalls:2});
 console.log('PASS — full real-browser stack verified (wasm core + Z3-wasm + DOM + lattice + seam)');
 await browser.close();
 process.exit(0);
