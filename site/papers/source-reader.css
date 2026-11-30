@@ -1,0 +1,22 @@
+.source-reference-reader{margin:1.5rem 0}
+.reference-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
+.reference-layout[hidden]{display:none}
+.reference-pane{min-width:0;margin:0}
+.reference-pane h3{margin:0 0 .75rem}
+.reference-text{overflow:auto;max-height:35rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:.25rem}
+.reference-text mark{background:#f3df91;color:#272615;border-radius:2px;padding:.05em 0}
+.reference-display{display:block}
+.reference-tabs{display:flex;gap:.4rem;flex-wrap:wrap}
+.reference-tabs button[aria-pressed=true]{background:var(--moss);color:white}
+.reference-controls input{width:100%;margin:.6rem 0}
+.reference-list{overflow:auto;max-height:31rem}
+.reference-card{border-top:1px solid var(--line);padding:.35rem}
+.reference-title,.reference-locate{display:flex;justify-content:space-between;gap:.55rem;align-items:center;width:100%;text-align:left;background:none;color:inherit;border:0;font:inherit;padding:.35rem;cursor:pointer;overflow-wrap:anywhere}
+.reference-title[aria-expanded=true],.reference-locate[aria-pressed=true]{background:#eee9d6;border-radius:.25rem}
+.reference-title>span:first-child,.reference-locate>span:first-child{min-width:0}
+.reference-card h4,.reference-card summary{margin:.55rem .35rem;font-size:.85rem}
+.reference-inspector{margin:.65rem .2rem .25rem;padding:.55rem;border-top:1px solid var(--line)}
+.reference-inspector p{margin:.25rem 0}
+.reference-inspector select{display:block;width:100%;margin:.3rem 0 .55rem}
+.reference-inspector .btn{margin:0 .3rem .3rem 0}
+@media(max-width:760px){.reference-layout{grid-template-columns:minmax(0,1fr)}.reference-text{max-height:30vh}.reference-list{max-height:none}}
