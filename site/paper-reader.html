@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Source references · World-model trajectories</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="kernels/lab.css">
+<link rel="stylesheet" href="papers/workbench.css"><link rel="stylesheet" href="papers/source-reader.css"></head>
+<body class="kernel-experiment">
+<nav class="nav"><span class="glyph">⊢</span><b>world-model trajectories</b><a href="papers.html">Paper workbench</a></nav>
+<main class="wrap kernel-lab paper-workbench"><button id="load-reader-example" type="button" class="btn ghost sm">Load synthetic calibration example</button><section id="source-reference-reader" class="source-reference-reader"></section></main>
+<script type="module">
+import {mountSourceReader} from './papers/source-reader.mjs';
+const root=document.getElementById('source-reference-reader');
+const reader=mountSourceReader(root);
+document.getElementById('load-reader-example').onclick=async()=>{
+  try{
+    const response=await fetch('./papers/source-reader-example.md');
+    if(!response.ok)throw new Error('Could not load the example.');
+    await reader.load(await response.text(),'Calibrating a field instrument');
+  }catch(error){root.querySelector('[role=status]').textContent=error.message;}
+};
+</script>
+</body></html>

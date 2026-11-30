@@ -17,6 +17,18 @@ original WMT coherence lattice; the kernel labs remain optional tools alongside
 it. General prose uses configured extraction/formalization adapters or authored
 IR; the built-in parser has an explicit controlled grammar.
 
+Open the [source reference reader](site/paper-reader.html) to review a Markdown
+or text draft before formalizing it. Select a suggested definition, named
+entity, or mathematical symbol to see its source and uses beside the draft.
+Review an occurrence by linking it to a source passage or keeping it separate.
+References are saved locally for the exact draft revision. The reader treats
+matching spellings and notation as suggestions.
+Use **Load synthetic calibration example** to try it with wrapped equations and
+competing definitions. The **Claims** tab uses the original manuscript and
+shows exact passages, including source labels and conditions. For mathematical
+writing, use the Markdown source when available. PDF text extraction can split
+math and flatten paragraph boundaries.
+
 The paper workbench restores the visual coherence field: a claim-to-conflict
 membership map, a claim-by-position SAT matrix, acceptance across every/some/no
 coherent positions, and the least-entrenchment repair. Selecting a claim shows
