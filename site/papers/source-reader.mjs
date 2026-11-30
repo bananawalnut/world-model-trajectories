@@ -1,12 +1,13 @@
 import {mathSpans} from './math-spans.mjs';
 import {renderMathFormula} from './math-text.mjs';
 import {scanSourceReferences,suggestedReference} from './source-references.mjs';
+import {scanDraftClaims} from './draft-claims.mjs';
 
 const roles={
   definition:'Defining passage', declaration:'Type declaration', introduction:'Introduction',
   entity:'Named mention', application:'Application', mention:'Use'
 };
-const categories=[['definition','Definitions'],['entity','Entities'],['symbol','Symbols']];
+const categories=[['definition','Definitions'],['entity','Entities'],['symbol','Symbols'],['claims','Claims']];
 function element(tag,text,className){
   const node=document.createElement(tag);
   if(text!==undefined)node.textContent=text;
@@ -38,7 +39,7 @@ export function mountSourceReader(root){
   const controls=element('div',undefined,'reference-controls');
   const tabs=element('div',undefined,'reference-tabs');
   const search=element('input');
-  search.type='search';search.placeholder='Find a term or symbol';search.setAttribute('aria-label','Find a term or symbol');
+  search.type='search';search.placeholder='Find in review';search.setAttribute('aria-label','Find in review');
   controls.append(tabs,search);
   const list=element('div',undefined,'reference-list');
   sidebar.append(controls,list);
@@ -46,7 +47,7 @@ export function mountSourceReader(root){
   layout.hidden=true;
   root.replaceChildren(heading,explanation,upload,status,layout);
 
-  let scan,text,math,active,selected,records,loadNumber=0;
+  let scan,text,math,claims,active,selected,records,loadNumber=0;
   let category='definition';
   const textNodeCache=new Map();
 
@@ -61,18 +62,19 @@ export function mountSourceReader(root){
       }
       const from=Math.max(start,selectedFrom),to=Math.min(end,selectedTo);
       if(start<from)fragment.append(text.slice(start,from));
-      focus=element('mark',text.slice(from,to));
-      fragment.append(focus);
+      const mark=element('mark',text.slice(from,to));
+      focus??=mark;
+      fragment.append(mark);
       if(to<end)fragment.append(text.slice(to,end));
     };
     let end=0;
     for(const span of math){
       appendText(end,span.start);
-      const selectedFormula=span.start===selectedFrom && span.end===selectedTo;
+      const selectedFormula=span.start>=selectedFrom && span.end<=selectedTo;
       const wrapper=element(selectedFormula?'mark':'span',undefined,span.display?'reference-display':'');
       wrapper.replaceChildren(textNodeCache.get(span.start).cloneNode(true));
       fragment.append(wrapper);
-      if(selectedFormula)focus=wrapper;
+      if(selectedFormula)focus??=wrapper;
       end=span.end;
     }
     appendText(end,text.length);
@@ -162,6 +164,39 @@ export function mountSourceReader(root){
     link.append(symbol(o),element('span',describe(o)+(records[o.id]?' · reviewed':''),'small muted'));
     return link;
   }
+  function renderClaims(query){
+    list.replaceChildren(element('p',
+      'Candidate passages from the exact draft. Labels suggest how to review them.',
+      'small muted'));
+    if(claims.truncated)list.append(element('p','Showing the first 256 passages. Split the draft to review the remainder.','small'));
+    const items=claims.items.filter(p=>!query || (p.kind+' '+p.quote).toLowerCase().includes(query));
+    if(!items.length)list.append(element('p','No matching passages.','small muted'));
+    for(const passage of items){
+      const card=element('article',undefined,'reference-card reference-claim');
+      const locate=button(passage.kind+' · line '+passage.line,()=>{
+        for(const control of list.querySelectorAll('[aria-pressed="true"]'))control.setAttribute('aria-pressed','false');
+        locate.setAttribute('aria-pressed','true');
+        highlight(passage,true);
+      },'reference-locate');
+      locate.onfocus=()=>highlight(passage,true);
+      locate.setAttribute('aria-pressed','false');
+      const quote=element('div',undefined,'reference-claim-quote');
+      quote.append(document.createTextNode(passage.quote));
+      const preview=element('div',undefined,'reference-claim-preview');
+      // Render the same math ranges used by the source pane, including within
+      // mixed prose. The disclosure below retains the exact manuscript slice.
+      let end=passage.start;
+      for(const span of math){
+        if(span.start<passage.start||span.end>passage.end)continue;
+        preview.append(text.slice(end,span.start),textNodeCache.get(span.start).cloneNode(true));
+        end=span.end;
+      }
+      preview.append(text.slice(end,passage.end));
+      const original=element('details');
+      original.append(element('summary','Exact source text'),quote);
+      card.append(locate,preview,original);list.append(card);
+    }
+  }
   function renderList(restoreFocus){
     const query=search.value.trim().toLowerCase();
     tabs.replaceChildren(...categories.map(([value,label])=>{
@@ -172,6 +207,7 @@ export function mountSourceReader(root){
       control.setAttribute('aria-pressed',String(category===value));
       return control;
     }));
+    if(category==='claims'){renderClaims(query);return;}
     const entries=scan.entries.filter(entry=>(query || entry.kind===category) &&
       (!query || entry.label.toLowerCase().includes(query) || entry.occurrences.some(o=>o.quote.toLowerCase().includes(query))));
     list.replaceChildren();
@@ -215,7 +251,7 @@ export function mountSourceReader(root){
     try{
       const result=await scanSourceReferences(source);
       if(request!==loadNumber)return;
-      scan=result;text=source;math=mathSpans(source);
+      scan=result;text=source;math=mathSpans(source);claims=scanDraftClaims(source,math);
       textNodeCache.clear();
       for(const span of math){
         const template=document.createElement('template');

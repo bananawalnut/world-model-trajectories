@@ -13,7 +13,8 @@ const SUFFIX = /^(?:\s*[_^](?:\{(?:[^{}]|\{[^{}]*\})*\}|\\[A-Za-z]+|[A-Za-z0-9*]
 function identity(head, natural = false) {
   const styled = head.match(NAMED);
   if (styled && ['mathcal','mathbb','mathfrak'].includes(styled[1])) {
-    return {key:styled[1]+':'+styled[2],label:head,math:true};
+    const symbol=styled[2].trim();
+    return {key:styled[1]+':'+symbol,label:'\\'+styled[1]+'{'+symbol+'}',math:true};
   }
   const label = (styled?.[2] ?? head).trim();
   if (!label) return null;

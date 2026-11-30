@@ -12,7 +12,7 @@ export function renderMathFormula(tex,displayMode=false,fallback=tex) {
   try {
     return `<span class="math-fragment${displayMode?' math-display':''}">${katex.renderToString(tex,{displayMode,throwOnError:true,trust:false,strict:'ignore',maxExpand:1000,maxSize:20,output:'htmlAndMathml'})}</span>`;
   } catch {
-    return escape(fallback);
+    return '<span class="math-source-fallback" title="LaTeX could not be rendered">'+escape(fallback)+'</span>';
   }
 }
 export function renderMathText(value) {
